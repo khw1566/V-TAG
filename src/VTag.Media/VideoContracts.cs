@@ -1,0 +1,101 @@
+namespace VTag.Media;
+
+public readonly record struct VideoTimeBase
+{
+    public VideoTimeBase(int numerator, int denominator)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(numerator);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(denominator);
+        Numerator = numerator;
+        Denominator = denominator;
+    }
+
+    public int Numerator { get; }
+    public int Denominator { get; }
+
+    public decimal ToSeconds(long pts) => (decimal)pts * Numerator / Denominator;
+}
+
+public readonly record struct FrameReference(
+    string MediaId, int StreamIndex, long Pts, VideoTimeBase TimeBase);
+
+public sealed record VideoSource(
+    string MediaId,
+    string Path,
+    int StreamIndex,
+    string Codec,
+    string Container,
+    int Width,
+    int Height,
+    VideoTimeBase TimeBase,
+    long? StartPts,
+    decimal? ContainerStartSeconds,
+    decimal? DurationSeconds,
+    string? CreationTimeTag,
+    long FileLength,
+    DateTime LastWriteTimeUtc);
+
+public sealed class VideoFrame
+{
+    /// <summary>The caller transfers ownership of the packed BGR24 buffer.</summary>
+    public VideoFrame(FrameReference reference, int width, int height, byte[] pixels)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        ArgumentNullException.ThrowIfNull(pixels);
+        if (pixels.Length != checked(width * 3 * height))
+            throw new ArgumentException("Expected packed BGR24 pixels.", nameof(pixels));
+
+        Reference = reference;
+        Width = width;
+        Height = height;
+        Pixels = pixels;
+    }
+
+    public FrameReference Reference { get; }
+    public int Width { get; }
+    public int Height { get; }
+    public int Stride => Width * 3;
+    public ReadOnlyMemory<byte> Pixels { get; }
+}
+
+public sealed record VideoSnapshot(FrameReference Reference, ReadOnlyMemory<byte> Png);
+
+public enum MediaError
+{
+    InputUnavailable,
+    InputChanged,
+    ToolUnavailable,
+    InvalidMedia,
+    UnsupportedStream,
+    DecodeFailed,
+    SnapshotFailed
+}
+
+public sealed class MediaException(MediaError error, string message, Exception? innerException = null)
+    : IOException(message, innerException)
+{
+    public MediaError Error { get; } = error;
+}
+
+public interface IVideoMedia
+{
+    /// <summary>Probes a local file and checks that the selected video stream decodes a frame.</summary>
+    Task<VideoSource> ProbeAsync(string mediaId, string path, int? streamIndex = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Reads frames in source presentation order within [startPts, endPts).</summary>
+    IAsyncEnumerable<VideoFrame> ReadFramesAsync(VideoSource source, long? startPts = null,
+        long? endPts = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Returns the first frame at or after the requested source PTS, or null at EOF.</summary>
+    Task<VideoFrame?> SeekAsync(VideoSource source, long targetPts,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Encodes the supplied source frame as a PNG and retains its reference.</summary>
+    Task<VideoSnapshot> CreateSnapshotAsync(VideoFrame frame, CancellationToken cancellationToken = default);
+
+    /// <summary>Returns a PNG only if the exact source frame is still available.</summary>
+    Task<VideoSnapshot?> CreateSnapshotAsync(VideoSource source, FrameReference reference,
+        CancellationToken cancellationToken = default);
+}

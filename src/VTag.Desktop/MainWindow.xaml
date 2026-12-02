@@ -1,0 +1,165 @@
+<Window x:Class="VTag.Desktop.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:VTag.Desktop"
+ Title="V-TAG" Style="{StaticResource {x:Type Window}}" Width="1320" Height="850" MinWidth="740" MinHeight="620"
+ WindowStartupLocation="CenterScreen" PreviewKeyDown="HandleKeys">
+ <Grid>
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="30"/></Grid.RowDefinitions>
+  <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="16,10">
+   <DockPanel LastChildFill="False">
+    <StackPanel DockPanel.Dock="Left" Margin="0,0,18,0">
+     <TextBlock Text="V-TAG" FontSize="22" FontWeight="Bold"/>
+     <TextBlock Text="모의 프로젝트" Foreground="{StaticResource Muted}"/>
+    </StackPanel>
+    <WrapPanel VerticalAlignment="Center">
+     <Button Content="분석 시작" ToolTip="선택 카메라를 모의 작업 대기열에 추가" Click="StartAnalysis" Margin="0,0,5,3"/>
+     <Button x:Name="ToolbarJob" Click="ToggleJob" Margin="0,0,5,3"/>
+     <Button Content="이벤트 검색" ToolTip="이벤트 검색 패널 열기" Click="OpenEvents" Margin="0,0,5,3"/>
+     <Button ToolTip="화면 저장" Style="{StaticResource IconButton}" Click="SaveSelected" Margin="0,0,5,3">
+      <Path Style="{StaticResource Icon}" Data="{StaticResource SaveIcon}"/>
+     </Button>
+     <Button ToolTip="설정" Style="{StaticResource IconButton}" Click="OpenSettings" Margin="0,0,5,3">
+      <Path Style="{StaticResource Icon}" Data="{StaticResource SettingsIcon}"/>
+     </Button>
+    </WrapPanel>
+   </DockPanel>
+  </Border>
+
+  <Grid Grid.Row="1">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="270"/></Grid.ColumnDefinitions>
+   <Grid Margin="14,10,14,8">
+    <Grid.RowDefinitions>
+     <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="148"/><RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <DockPanel LastChildFill="True" Margin="0,0,0,8">
+     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+      <Button x:Name="RestoreLayout" Visibility="Collapsed" ToolTip="분할 복원" Style="{StaticResource IconButton}"
+              Click="RestoreView" Margin="0,0,6,0"><Path Style="{StaticResource Icon}" Data="{StaticResource ReturnIcon}"/></Button>
+      <Button x:Name="SingleLayout" ToolTip="1분할" Style="{StaticResource IconButton}" Click="SelectLayout" Tag="1">
+       <Path Style="{StaticResource Icon}" Data="{StaticResource SingleIcon}"/>
+      </Button>
+      <Button x:Name="QuadLayout" ToolTip="4분할" Style="{StaticResource IconButton}" Click="SelectLayout" Tag="4">
+       <Path Style="{StaticResource Icon}" Data="{StaticResource QuadIcon}"/>
+      </Button>
+      <Button x:Name="GridLayout" ToolTip="16분할" Style="{StaticResource IconButton}" Click="SelectLayout" Tag="16">
+       <Path Style="{StaticResource Icon}" Data="{StaticResource GridIcon}"/>
+      </Button>
+     </StackPanel>
+     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <TextBlock Text="카메라" FontSize="16" FontWeight="SemiBold" Margin="0,0,10,0"/>
+      <TextBlock x:Name="SelectedCameraName" VerticalAlignment="Center" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+     </StackPanel>
+    </DockPanel>
+    <UniformGrid x:Name="Tiles" Grid.Row="1" Background="{StaticResource Surface}" Margin="-2,0"/>
+    <WrapPanel x:Name="Transport" Grid.Row="2" VerticalAlignment="Center" Margin="0,8,0,6">
+     <Button x:Name="PlayButton" ToolTip="재생" Style="{StaticResource IconButton}" Click="TogglePlayback" Margin="0,0,6,3">
+      <Path x:Name="PlayGlyph" Style="{StaticResource Icon}" Data="{StaticResource PlayIcon}"/>
+     </Button>
+     <ComboBox x:Name="Speed" Width="72" SelectedIndex="2" ToolTip="재생 배속" AutomationProperties.Name="재생 배속" Margin="0,0,12,3">
+      <ComboBoxItem Content="0.25×" Tag="0.25"/><ComboBoxItem Content="0.5×" Tag="0.5"/><ComboBoxItem Content="1×" Tag="1"/>
+      <ComboBoxItem Content="2×" Tag="2"/><ComboBoxItem Content="4×" Tag="4"/>
+     </ComboBox>
+     <Button x:Name="PreviousEvent" ToolTip="이전 이벤트" Style="{StaticResource IconButton}" Click="MoveEvent" Tag="-1" Margin="0,0,0,3">
+      <Path Style="{StaticResource Icon}" Data="{StaticResource PreviousIcon}"/>
+     </Button>
+     <Button x:Name="NextEvent" ToolTip="다음 이벤트" Style="{StaticResource IconButton}" Click="MoveEvent" Tag="1" Margin="0,0,12,3">
+      <Path Style="{StaticResource Icon}" Data="{StaticResource NextIcon}"/>
+     </Button>
+     <TextBlock x:Name="Clock" FontFamily="Consolas" FontSize="18" VerticalAlignment="Center" Margin="0,0,12,3"/>
+     <Button x:Name="PreviousDay" ToolTip="이전 녹화일" Style="{StaticResource IconButton}" Click="MoveDay" Tag="-1" Margin="0,0,0,3">
+      <Path Style="{StaticResource Icon}" Data="{StaticResource PreviousIcon}"/>
+     </Button>
+     <Button x:Name="CalendarButton" ToolTip="캘린더" Style="{StaticResource IconButton}" Click="OpenCalendar" Margin="0,0,0,3">
+      <Path Style="{StaticResource Icon}" Data="{StaticResource CalendarIcon}"/>
+     </Button>
+     <Button x:Name="NextDay" ToolTip="다음 녹화일" Style="{StaticResource IconButton}" Click="MoveDay" Tag="1" Margin="0,0,8,3">
+      <Path Style="{StaticResource Icon}" Data="{StaticResource NextIcon}"/>
+     </Button>
+     <CheckBox x:Name="AllCameras" Content="채널 합계" ToolTip="그래프에 카메라별 관측 건수를 합산"
+               VerticalAlignment="Center" Checked="ScopeChanged" Unchecked="ScopeChanged" Margin="0,0,0,3"/>
+    </WrapPanel>
+    <Popup x:Name="DayPopup" Grid.Row="2" PlacementTarget="{Binding ElementName=CalendarButton}" Placement="Top" StaysOpen="False">
+     <Border Background="{StaticResource Paper}" BorderBrush="{StaticResource Line}" BorderThickness="1">
+      <Calendar x:Name="CalendarPicker" SelectedDatesChanged="SelectDay"/>
+     </Border>
+    </Popup>
+    <Border Grid.Row="3" BorderBrush="{StaticResource Line}" BorderThickness="1">
+     <local:TimelineView x:Name="Timeline" AutomationProperties.Name="시간축"
+       AutomationProperties.HelpText="클릭으로 이동, 휠로 확대 또는 축소, 좌우 화살표로 5초 탐색"/>
+    </Border>
+    <WrapPanel Grid.Row="4" x:Name="Legend" Margin="0,5,0,0"/>
+   </Grid>
+
+   <Border Grid.Column="1" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Background="{StaticResource Surface}">
+    <TabControl x:Name="SideTabs" Margin="8,12,8,8" Background="{StaticResource Paper}" BorderBrush="{StaticResource Line}">
+     <TabItem x:Name="JobsTab" Header="작업">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+       <StackPanel Margin="{StaticResource PanelPadding}">
+        <TextBlock Text="처리 상태" Style="{StaticResource SectionTitle}"/>
+        <TextBlock x:Name="RunSummary" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <ProgressBar x:Name="JobProgress" Height="6" Margin="0,9,0,8" Maximum="120" Foreground="{StaticResource Ink}"
+                     AutomationProperties.Name="작업 진행률"/>
+        <TextBlock x:Name="JobMetrics" Foreground="{StaticResource Muted}" TextWrapping="Wrap" LineHeight="22" Margin="0,0,0,14"/>
+        <Separator/>
+        <TextBlock Text="대기열" Style="{StaticResource SectionTitle}" Margin="0,12,0,8"/>
+        <ListBox x:Name="Queue" DisplayMemberPath="Display" SelectionChanged="JobSelectionChanged"
+                 AutomationProperties.Name="대기열" MaxHeight="210" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+        <WrapPanel Margin="0,8,0,0">
+         <Button x:Name="QueuePause" Click="ToggleJob" Margin="0,0,4,4"/>
+         <Button x:Name="PriorityUp" Content="상향" ToolTip="선택 작업 우선순위 상향" Click="ChangePriority" Tag="1" Margin="0,0,4,4"/>
+         <Button x:Name="PriorityDown" Content="하향" ToolTip="선택 작업 우선순위 하향" Click="ChangePriority" Tag="-1"/>
+        </WrapPanel>
+       </StackPanel>
+      </ScrollViewer>
+     </TabItem>
+     <TabItem x:Name="EventsTab" Header="이벤트">
+      <Grid Margin="{StaticResource PanelPadding}">
+       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <StackPanel>
+        <TextBlock Text="객체 수" Style="{StaticResource SectionTitle}"/>
+        <TextBlock x:Name="ObjectCounts" Foreground="{StaticResource Muted}" Margin="0,0,0,14"/>
+        <TextBlock Text="이벤트 검색" Style="{StaticResource SectionTitle}"/>
+        <TextBox x:Name="EventQuery" Padding="5" ToolTip="이벤트 이름이나 메모 검색" AutomationProperties.Name="이벤트 검색" TextChanged="SearchEvents"/>
+       </StackPanel>
+       <TextBlock x:Name="EventCount" Grid.Row="1" Margin="0,7" Foreground="{StaticResource Muted}"/>
+       <ListBox x:Name="EventList" Grid.Row="2" AutomationProperties.Name="이벤트 목록" SelectionChanged="ShowEventDetails"
+                MouseDoubleClick="OpenEvent" KeyDown="OpenEventByKey" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate>
+         <DataTemplate><TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Display}"/></DataTemplate>
+        </ListBox.ItemTemplate>
+       </ListBox>
+       <StackPanel Grid.Row="3">
+        <TextBlock x:Name="EventDetails" TextTrimming="CharacterEllipsis" Margin="0,6" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        <Button x:Name="EventJump" Content="장면 이동" ToolTip="선택 이벤트의 원본 시점 열기" Click="JumpEvent"/>
+       </StackPanel>
+      </Grid>
+     </TabItem>
+     <TabItem x:Name="SettingsTab" Header="설정">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+       <StackPanel Margin="{StaticResource PanelPadding}">
+        <TextBlock Text="화면 표시" Style="{StaticResource SectionTitle}"/>
+        <CheckBox x:Name="Detections" Content="탐지 표식" IsChecked="True" ToolTip="영상의 객체 박스와 신뢰도 표시"
+                  Checked="ScopeChanged" Unchecked="ScopeChanged"/>
+        <TextBlock Text="최소 점수" Margin="0,14,0,4"/>
+        <DockPanel>
+         <TextBlock x:Name="ScoreText" DockPanel.Dock="Right" MinWidth="37" TextAlignment="Right"/>
+         <Slider x:Name="Score" Minimum="30" Maximum="100" Value="70" IsSnapToTickEnabled="True" TickFrequency="1"
+                 ToolTip="저장 후보의 화면 표시 최소 점수. 그래프와 이벤트 목록에도 적용합니다."
+                 AutomationProperties.Name="최소 점수" ValueChanged="ScopeChanged"/>
+        </DockPanel>
+       </StackPanel>
+      </ScrollViewer>
+     </TabItem>
+    </TabControl>
+   </Border>
+  </Grid>
+
+  <Border Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="16,0">
+   <DockPanel>
+    <TextBlock x:Name="DayLabel" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+    <TextBlock x:Name="Status" Text="모의 입력" Foreground="{StaticResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+   </DockPanel>
+  </Border>
+ </Grid>
+</Window>

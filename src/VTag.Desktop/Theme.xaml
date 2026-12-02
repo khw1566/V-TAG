@@ -1,0 +1,92 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+ <SolidColorBrush x:Key="Ink" Color="#161616"/>
+ <SolidColorBrush x:Key="Muted" Color="#555555"/>
+ <SolidColorBrush x:Key="Paper" Color="#FFFFFF"/>
+ <SolidColorBrush x:Key="Surface" Color="#F5F5F5"/>
+ <SolidColorBrush x:Key="Line" Color="#DEDEDE"/>
+ <SolidColorBrush x:Key="Hover" Color="#EFEFEF"/>
+ <SolidColorBrush x:Key="Selected" Color="#E3E3E3"/>
+ <SolidColorBrush x:Key="Completed" Color="#308250"/>
+ <SolidColorBrush x:Key="Static" Color="#ADD4B5"/>
+ <SolidColorBrush x:Key="Processing" Color="#4782C6"/>
+ <SolidColorBrush x:Key="Pending" Color="#C1C1C1"/>
+ <SolidColorBrush x:Key="Excluded" Color="#D8C9E7"/>
+ <SolidColorBrush x:Key="Missing" Color="#FFFFFF"/>
+ <SolidColorBrush x:Key="Failed" Color="#C45756"/>
+ <SolidColorBrush x:Key="VehicleOverlay" Color="#FFE398"/>
+ <SolidColorBrush x:Key="PersonOverlay" Color="#B6ECCD"/>
+ <Thickness x:Key="PanelPadding">16</Thickness>
+ <sys:Double x:Key="IconSize">16</sys:Double>
+ <Geometry x:Key="SingleIcon">M2,2 H14 V14 H2 Z</Geometry>
+ <Geometry x:Key="QuadIcon">M2,2 H14 V14 H2 Z M8,2 V14 M2,8 H14</Geometry>
+ <Geometry x:Key="GridIcon">M2,2 H14 V14 H2 Z M5,2 V14 M8,2 V14 M11,2 V14 M2,5 H14 M2,8 H14 M2,11 H14</Geometry>
+ <Geometry x:Key="PlayIcon">M5,2 L13,8 L5,14 Z</Geometry>
+ <Geometry x:Key="PauseIcon">M5,2 V14 M11,2 V14</Geometry>
+ <Geometry x:Key="PreviousIcon">M10,3 L5,8 L10,13</Geometry>
+ <Geometry x:Key="NextIcon">M6,3 L11,8 L6,13</Geometry>
+ <Geometry x:Key="CalendarIcon">M2,4 H14 V14 H2 Z M2,7 H14 M5,2 V5 M11,2 V5</Geometry>
+ <Geometry x:Key="ReturnIcon">M6,3 L2,7 L6,11 M2,7 H10 C15,7 15,13 10,13</Geometry>
+ <Geometry x:Key="SaveIcon">M2,2 H12 L14,4 V14 H2 Z M5,2 V6 H11 V2 M5,14 V9 H11 V14</Geometry>
+ <Geometry x:Key="SettingsIcon">M2,4 H14 M2,8 H14 M2,12 H14 M5,2 V6 M11,6 V10 M7,10 V14</Geometry>
+ <Style x:Key="FocusRing">
+  <Setter Property="Control.Template">
+   <Setter.Value>
+    <ControlTemplate><Rectangle Margin="2" Stroke="{StaticResource Ink}" StrokeThickness="1" StrokeDashArray="2 2"/></ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+ <Style TargetType="Window">
+  <Setter Property="FontFamily" Value="Malgun Gothic, Segoe UI"/>
+  <Setter Property="FontSize" Value="13"/>
+  <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+  <Setter Property="Background" Value="{StaticResource Paper}"/>
+  <Setter Property="UseLayoutRounding" Value="True"/>
+ </Style>
+ <Style TargetType="Button">
+  <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+  <Setter Property="Background" Value="{StaticResource Paper}"/>
+  <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+  <Setter Property="BorderThickness" Value="1"/>
+  <Setter Property="Padding" Value="9,5"/>
+  <Setter Property="MinHeight" Value="32"/>
+  <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+  <Setter Property="Template">
+   <Setter.Value>
+    <ControlTemplate TargetType="Button">
+     <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{StaticResource Hover}"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Background" Value="{StaticResource Selected}"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+ <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+  <Setter Property="Width" Value="34"/>
+  <Setter Property="Padding" Value="0"/>
+  <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+ </Style>
+ <Style x:Key="Icon" TargetType="Path">
+  <Setter Property="Width" Value="{StaticResource IconSize}"/>
+  <Setter Property="Height" Value="{StaticResource IconSize}"/>
+  <Setter Property="Stretch" Value="Uniform"/>
+  <Setter Property="Stroke" Value="{StaticResource Ink}"/>
+  <Setter Property="StrokeThickness" Value="1.3"/>
+  <Setter Property="StrokeLineJoin" Value="Round"/>
+  <Setter Property="IsHitTestVisible" Value="False"/>
+ </Style>
+ <Style x:Key="SectionTitle" TargetType="TextBlock">
+  <Setter Property="FontWeight" Value="SemiBold"/>
+  <Setter Property="FontSize" Value="14"/>
+  <Setter Property="Margin" Value="0,0,0,8"/>
+ </Style>
+ <Style TargetType="MenuItem"><Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/></Style>
+ <Style TargetType="ComboBox"><Setter Property="MinHeight" Value="32"/><Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/></Style>
+ <Style TargetType="ListBoxItem"><Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/></Style>
+</ResourceDictionary>
