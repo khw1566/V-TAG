@@ -60,6 +60,10 @@ public sealed partial class ProjectStore
                     byte_length = excluded.byte_length, payload = excluded.payload
                 """, ("$id", Id(work.JobId)), ("$ordinal", work.Ordinal), ("$key", capture.Key),
                 ("$track", capture.TrackId), ("$file", fileName), ("$bytes", length), ("$payload", Json(reference)));
+            Execute(connection, transaction, """
+                UPDATE detail_work SET result = NULL, error = NULL
+                WHERE job_id = $id AND track_id = $track AND (result IS NOT NULL OR error IS NOT NULL)
+                """, ("$id", Id(work.JobId)), ("$track", capture.TrackId));
         }
 
         return replacedFiles;
@@ -102,12 +106,11 @@ public sealed partial class ProjectStore
         return name;
     }
 
-    private void ReconcileCaptures()
+    private void ReconcileCaptures(SqliteConnection connection, SqliteTransaction transaction)
     {
         if (!Directory.Exists(captureDirectory))
             return;
-        using var connection = Open();
-        using var command = Command(connection, null, "SELECT file_name FROM captures WHERE file_name IS NOT NULL");
+        using var command = Command(connection, transaction, "SELECT file_name FROM captures WHERE file_name IS NOT NULL");
         using var reader = command.ExecuteReader();
         var committed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (reader.Read())

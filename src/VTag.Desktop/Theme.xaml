@@ -28,8 +28,13 @@
  <Geometry x:Key="NextIcon">M6,3 L11,8 L6,13</Geometry>
  <Geometry x:Key="CalendarIcon">M2,4 H14 V14 H2 Z M2,7 H14 M5,2 V5 M11,2 V5</Geometry>
  <Geometry x:Key="ReturnIcon">M6,3 L2,7 L6,11 M2,7 H10 C15,7 15,13 10,13</Geometry>
+ <Geometry x:Key="RecordingTagIcon">M1,1 H9 V6 L5,9 L1,6 Z M3,3 H7</Geometry>
  <Geometry x:Key="SaveIcon">M2,2 H12 L14,4 V14 H2 Z M5,2 V6 H11 V2 M5,14 V9 H11 V14</Geometry>
  <Geometry x:Key="SettingsIcon">M2,4 H14 M2,8 H14 M2,12 H14 M5,2 V6 M11,6 V10 M7,10 V14</Geometry>
+ <Geometry x:Key="ImportVideoIcon">M2,3 H14 V13 H2 Z M2,6 H5 M2,10 H5 M11,6 H14 M11,10 H14 M8,5 V11 M6,8 H10</Geometry>
+ <Geometry x:Key="OpenResultsIcon">M2,12 V4 H7 L9,6 H14 L12,13 H2 L4,8 H11</Geometry>
+ <Geometry x:Key="StartAnalysisIcon">M6,2 H2 V6 M10,2 H14 V6 M2,10 V14 H6 M14,10 V14 H10 M6,5 L11,8 L6,11 Z</Geometry>
+ <Geometry x:Key="SearchEventsIcon">M10,6 A4,4 0 1 1 2,6 A4,4 0 1 1 10,6 M9,9 L14,14</Geometry>
  <Style x:Key="FocusRing">
   <Setter Property="Control.Template">
    <Setter.Value>
@@ -44,7 +49,7 @@
   <Setter Property="Background" Value="{StaticResource Paper}"/>
   <Setter Property="UseLayoutRounding" Value="True"/>
  </Style>
- <Style TargetType="Button">
+ <Style x:Key="ButtonChrome" TargetType="ButtonBase">
   <Setter Property="Foreground" Value="{StaticResource Ink}"/>
   <Setter Property="Background" Value="{StaticResource Paper}"/>
   <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
@@ -54,7 +59,7 @@
   <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
   <Setter Property="Template">
    <Setter.Value>
-    <ControlTemplate TargetType="Button">
+    <ControlTemplate TargetType="ButtonBase">
      <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
      </Border>
@@ -67,10 +72,47 @@
    </Setter.Value>
   </Setter>
  </Style>
- <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+ <Style TargetType="Button" BasedOn="{StaticResource ButtonChrome}"/>
+ <Style x:Key="IconButton" TargetType="ButtonBase" BasedOn="{StaticResource ButtonChrome}">
   <Setter Property="Width" Value="34"/>
   <Setter Property="Padding" Value="0"/>
   <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+ </Style>
+ <Style x:Key="TimelinePanButton" TargetType="RepeatButton" BasedOn="{StaticResource IconButton}">
+  <Setter Property="ClickMode" Value="Press"/>
+  <Setter Property="Delay" Value="300"/>
+  <Setter Property="Interval" Value="120"/>
+ </Style>
+ <Style x:Key="SidebarSplitterStyle" TargetType="GridSplitter">
+  <Setter Property="HorizontalAlignment" Value="Stretch"/>
+  <Setter Property="VerticalAlignment" Value="Stretch"/>
+  <Setter Property="Cursor" Value="SizeWE"/>
+  <Setter Property="Focusable" Value="True"/>
+  <Setter Property="Background" Value="{StaticResource Line}"/>
+  <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+  <Setter Property="Template">
+   <Setter.Value>
+    <ControlTemplate TargetType="GridSplitter">
+     <Border Background="Transparent">
+      <Grid>
+       <Border Width="1" HorizontalAlignment="Center" Background="{TemplateBinding Background}"/>
+       <Border Width="2" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+               Background="{StaticResource Muted}"/>
+      </Grid>
+     </Border>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+  <Style.Triggers>
+   <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource Muted}"/></Trigger>
+   <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Background" Value="{StaticResource Ink}"/></Trigger>
+  </Style.Triggers>
+ </Style>
+ <Style x:Key="TimelineEndpoint" TargetType="TextBlock">
+  <Setter Property="FontSize" Value="11"/>
+  <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+  <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+  <Setter Property="Margin" Value="14,0,14,5"/>
  </Style>
  <Style x:Key="Icon" TargetType="Path">
   <Setter Property="Width" Value="{StaticResource IconSize}"/>

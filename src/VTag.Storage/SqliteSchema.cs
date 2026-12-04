@@ -2,7 +2,31 @@ namespace VTag.Storage;
 
 internal static class SqliteSchema
 {
-    internal const int Version = 2;
+    internal const int Version = 5;
+    internal const string DetailScheduling = """
+        ALTER TABLE jobs ADD COLUMN detail_paused INTEGER NOT NULL DEFAULT 0;
+        UPDATE jobs SET detail_paused = 1 WHERE state = 'Paused' OR pause_requested = 1;
+        DROP INDEX IF EXISTS detail_pending;
+        CREATE INDEX detail_pending ON detail_work(job_id, version) WHERE result IS NULL AND error IS NULL;
+        """;
+    internal const string Details = """
+        CREATE TABLE detail_work (
+            job_id TEXT NOT NULL REFERENCES jobs(id),
+            track_id TEXT NOT NULL,
+            version TEXT NOT NULL,
+            result TEXT,
+            error TEXT,
+            PRIMARY KEY(job_id, track_id, version)
+        );
+        CREATE INDEX detail_pending ON detail_work(job_id, version) WHERE result IS NULL AND error IS NULL;
+        CREATE TABLE detail_reviews (
+            job_id TEXT NOT NULL REFERENCES jobs(id),
+            track_id TEXT NOT NULL,
+            review TEXT NOT NULL,
+            PRIMARY KEY(job_id, track_id)
+        );
+        """;
+    internal const string SegmentDevice = "ALTER TABLE segments ADD COLUMN inference_device TEXT;";
     internal const string Initial = """
         CREATE TABLE jobs (
             sequence INTEGER PRIMARY KEY,

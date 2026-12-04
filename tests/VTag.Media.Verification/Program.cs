@@ -3,6 +3,12 @@ using System.Globalization;
 using System.Text.Json;
 using VTag.Media;
 
+if (args is ["--proxy-profile"] or ["--proxy-profile", _])
+{
+    await ProxyProfile.RunAsync(args.ElementAtOrDefault(1));
+    return;
+}
+
 using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
 CancellationToken ct = timeout.Token;
 string ffmpeg = args.ElementAtOrDefault(0) ?? "ffmpeg";

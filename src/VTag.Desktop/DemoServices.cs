@@ -1,12 +1,19 @@
+using System.Windows.Media.Imaging;
+using VTag.Media;
+using VTag.Storage;
+
 namespace VTag.Desktop;
 
 internal record Camera(int Id, string Name);
-internal record FrameReference(string MediaId, int StreamId, long Pts, int TimeBase);
-internal record DemoFrame(Camera Camera, DateTimeOffset Time, FrameReference Source, bool HasVideo);
+internal record PlaybackFrame(Camera Camera, DateTimeOffset Time, FrameReference Source, bool HasVideo,
+    BitmapSource? Image = null, string? Status = null, int SourceWidth = 0, int SourceHeight = 0);
 internal record TimelineEvent(Camera Camera, DateTimeOffset Time, FrameReference Source,
-    string Kind, string Name, string Note, int? Score)
+    string Kind, string Name, string Note, int? Score, double? RawScore = null, bool CountsInGraph = true,
+    EventEvidence? Evidence = null, ReviewState Review = ReviewState.Candidate, string? ManualKey = null)
 {
-    public string Display => $"{Time:HH:mm:ss}  {Name}";
+    internal bool SameEvent(TimelineEvent other) => Camera == other.Camera && (Evidence?.Identity is { } key
+        ? other.Evidence?.Identity == key : ManualKey is { } manual ? other.ManualKey == manual : this == other);
+    public string Display => $"{Time:HH:mm:ss}  {Camera.Name}  {Name}";
 }
 internal record AnalysisSpan(DateTimeOffset Start, DateTimeOffset End, AnalysisState State);
 internal enum AnalysisState { Completed, Static, Processing, Pending, Excluded, Missing, Failed }
@@ -29,7 +36,7 @@ internal interface IPlaybackService
 {
     IReadOnlyList<Camera> Cameras { get; }
     IReadOnlyList<DateOnly> RecordingDays { get; }
-    DemoFrame FrameAt(Camera camera, DateTimeOffset time);
+    PlaybackFrame FrameAt(Camera camera, DateTimeOffset time);
     DateTimeOffset OriginalTime(FrameReference frame);
     DateTimeOffset Step(Camera camera, DateTimeOffset time, int direction);
 }
@@ -38,7 +45,7 @@ internal interface IResultsService
 {
     IReadOnlyList<AnalysisSpan> Progress(Camera camera, DateOnly day);
     IReadOnlyList<TimelineEvent> Events(Camera? camera, DateTimeOffset start, DateTimeOffset end, int minScore);
-    void AddTag(DemoFrame frame, string name, string note);
+    void AddTag(PlaybackFrame frame, string name, string note);
 }
 
 internal interface IJobService
@@ -47,6 +54,7 @@ internal interface IJobService
     void Enqueue(Camera camera);
     void TogglePause(int id);
     void ChangePriority(int id, int delta);
+    void ClearCompletedJobs();
     void Advance();
 }
 
@@ -82,10 +90,13 @@ internal sealed class DemoServices : IPlaybackService, IResultsService, IJobServ
                 for (int i = 0; i < count; i++)
                 {
                     DateTimeOffset time = span.Start + (span.End - span.Start) * ((i + 0.5) / count);
-                    DemoFrame frame = FrameAt(camera, time);
+                    PlaybackFrame frame = FrameAt(camera, time);
                     string kind = (camera.Id + i) % 3 == 0 ? "사람" : "차량";
                     int score = new[] { 30, 65, 70, 89, 96 }[(camera.Id + i) % 5];
-                    events.Add(new TimelineEvent(camera, time, frame.Source, kind, $"{kind} 통과", "", score));
+                    events.Add(new TimelineEvent(camera, time, frame.Source, kind, $"{kind} 통과", "", score, score / 100d,
+                        Evidence: new EventEvidence(null, time, "", kind == "사람" ? "Person" : "Car",
+                            "Crossing", i % 2 == 0 ? "NegativeToPositive" : "PositiveToNegative", "계수선", null,
+                            "demo", "demo", "demo")));
                 }
             }
         }
@@ -93,18 +104,18 @@ internal sealed class DemoServices : IPlaybackService, IResultsService, IJobServ
 
     public static DateTimeOffset StartOfDay(DateOnly day) => new(day.ToDateTime(TimeOnly.MinValue), ProjectOffset);
 
-    public DemoFrame FrameAt(Camera camera, DateTimeOffset time)
+    public PlaybackFrame FrameAt(Camera camera, DateTimeOffset time)
     {
         DateTimeOffset projectTime = time.ToOffset(ProjectOffset);
         DateOnly day = DateOnly.FromDateTime(projectTime.DateTime);
         bool hasVideo = Progress(camera, day).Any(span =>
             span.State != AnalysisState.Missing && time >= span.Start && time < span.End);
-        return new DemoFrame(camera, time,
-            new FrameReference($"demo-{camera.Id:00}", 0, time.ToUnixTimeMilliseconds() / 40, 25), hasVideo);
+        return new PlaybackFrame(camera, time,
+            new FrameReference($"demo-{camera.Id:00}", 0, time.ToUnixTimeMilliseconds() / 40, new(1, 25)), hasVideo);
     }
 
     public DateTimeOffset OriginalTime(FrameReference frame) =>
-        DateTimeOffset.FromUnixTimeMilliseconds(frame.Pts * 1000 / frame.TimeBase).ToOffset(ProjectOffset);
+        DateTimeOffset.FromUnixTimeMilliseconds(frame.Pts * 40).ToOffset(ProjectOffset);
 
     public DateTimeOffset Step(Camera camera, DateTimeOffset time, int direction)
     {
@@ -147,12 +158,13 @@ internal sealed class DemoServices : IPlaybackService, IResultsService, IJobServ
         events.Where(item => (camera is null || camera == item.Camera) && item.Time >= start && item.Time < end &&
                             (item.Score is null || item.Score >= minScore)).OrderBy(item => item.Time).ToArray();
 
-    public void AddTag(DemoFrame frame, string name, string note)
+    public void AddTag(PlaybackFrame frame, string name, string note)
     {
         if (!frame.HasVideo)
             return;
 
-        events.Add(new TimelineEvent(frame.Camera, OriginalTime(frame.Source), frame.Source, "수동", name, note, null));
+        events.Add(new TimelineEvent(frame.Camera, OriginalTime(frame.Source), frame.Source, "수동", name, note, null,
+            CountsInGraph: false));
     }
 
     public void Enqueue(Camera camera)
@@ -190,6 +202,8 @@ internal sealed class DemoServices : IPlaybackService, IResultsService, IJobServ
         }
         Schedule();
     }
+
+    public void ClearCompletedJobs() => jobs.RemoveAll(job => job.State == JobState.Done);
 
     private void Schedule()
     {

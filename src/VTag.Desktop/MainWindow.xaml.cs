@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using VTag.Media;
 
 namespace VTag.Desktop;
 
@@ -22,6 +23,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer jobTimer;
     private readonly Dictionary<int, Rect> crops = [];
     private readonly List<CameraTile> cameraTiles = [];
+    private RecordingLane[] visibleLanes = [];
     private Camera selectedCamera;
     private int layout = 4;
     private int? previousLayout;
@@ -33,43 +35,77 @@ public partial class MainWindow : Window
     private bool updatingCalendar;
     private bool ready;
 
-    public MainWindow() : this(new DemoServices())
+    public MainWindow() : this(CreateServices())
     {
     }
 
-    private MainWindow(DemoServices demo) : this(demo, demo, demo)
+    private MainWindow((IPlaybackService Playback, IResultsService Results, IJobService Jobs, string? Error) services)
+        : this(services.Playback, services.Results, services.Jobs)
     {
+        if (services.Error is not null)
+            Loaded += (_, _) => MessageBox.Show(this, services.Error, "목록 오류", MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
-    internal MainWindow(IPlaybackService playback, IResultsService results, IJobService jobs)
+    internal MainWindow(IPlaybackService playback, IResultsService results, IJobService jobs,
+        ICameraRecorder? cameraRecorder = null)
     {
         this.playback = playback;
         this.results = results;
         this.jobs = jobs;
+        this.cameraRecorder = cameraRecorder ?? new FfmpegCameraRecorder();
         selectedCamera = playback.Cameras[0];
-        day = playback.RecordingDays[^1];
-        position = DemoServices.StartOfDay(day).AddHours(9).AddMinutes(47);
+        realProject = playback as RecordingProject;
+        position = realProject is null
+            ? DayStartFor(playback.RecordingDays[^1]).AddHours(9).AddMinutes(47)
+            : realProject.Range?.Start.ToOffset(RecordingProject.Offset) ?? DateTimeOffset.Now.ToOffset(RecordingProject.Offset);
+        day = DateOnly.FromDateTime(position.DateTime);
         ResetViewport();
         InitializeComponent();
+        HeaderLogo.Source = BrandLogo.Image;
 
         playbackTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
         playbackTimer.Tick += AdvancePlayback;
         jobTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         jobTimer.Tick += (_, _) =>
         {
+            if (realProject is not null)
+            {
+                RequestAnalysisRefresh();
+                RequestDetailRefresh();
+                return;
+            }
             jobs.Advance();
             RefreshJobs();
         };
-        Loaded += (_, _) => jobTimer.Start();
+        Loaded += (_, _) =>
+        {
+            jobTimer.Start();
+            if (realProject is not null)
+                RefreshPosition();
+            RequestAnalysisRefresh();
+        };
+        Closing += FinishRecordingBeforeClose;
         Closed += (_, _) =>
         {
             playbackTimer.Stop();
             jobTimer.Stop();
+            windowClosed = true;
+            CancelReads();
         };
         Timeline.Seek += SetPosition;
+        Timeline.SeekRecording += (camera, time) =>
+        {
+            SetPlaying(false);
+            SelectCamera(camera);
+            SetPosition(time);
+        };
+        Timeline.OpenMarker += OpenTimelineMarker;
         Timeline.Zoom += ZoomTimeline;
+        ConfigureFeed();
         DayPopup.Opened += (_, _) => CalendarPicker.Focus();
         PopulateLegend();
+        ConfigureProjectControls();
+        SetupSidebarFilters();
         SetupCalendar();
         ready = true;
         RebuildTiles();
@@ -78,18 +114,31 @@ public partial class MainWindow : Window
     }
 
     private int MinScore => (int)Score.Value;
-    private DateTimeOffset DayStart => DemoServices.StartOfDay(day);
+    private static DateTimeOffset DayStartFor(DateOnly day) => RecordingProject.StartOfDay(day);
+    private DateTimeOffset DayStart => DayStartFor(day);
     private DateTimeOffset DayEnd => DayStart.AddDays(1);
 
     private void SetupCalendar()
     {
         IReadOnlyList<DateOnly> days = playback.RecordingDays;
+        updatingCalendar = true;
+        CalendarPicker.SelectedDate = null;
+        CalendarPicker.BlackoutDates.Clear();
+        CalendarPicker.DisplayDateStart = CalendarPicker.DisplayDateEnd = null;
+        CalendarButton.IsEnabled = days.Count > 0;
+        if (days.Count == 0)
+        {
+            updatingCalendar = false;
+            return;
+        }
         CalendarPicker.DisplayDateStart = days[0].ToDateTime(TimeOnly.MinValue);
         CalendarPicker.DisplayDateEnd = days[^1].ToDateTime(TimeOnly.MinValue);
-        for (DateOnly date = days[0]; date <= days[^1]; date = date.AddDays(1))
+        for (int index = 1; index < days.Count; index++)
         {
-            if (!days.Contains(date))
-                CalendarPicker.BlackoutDates.Add(new CalendarDateRange(date.ToDateTime(TimeOnly.MinValue)));
+            DateOnly first = days[index - 1].AddDays(1);
+            DateOnly last = days[index].AddDays(-1);
+            if (first <= last)
+                CalendarPicker.BlackoutDates.Add(new CalendarDateRange(first.ToDateTime(TimeOnly.MinValue), last.ToDateTime(TimeOnly.MinValue)));
         }
         SyncCalendar();
     }
@@ -130,6 +179,8 @@ public partial class MainWindow : Window
 
     private void RebuildTiles()
     {
+        CancelReads();
+        TimelineScroll.ScrollToTop();
         Tiles.Children.Clear();
         cameraTiles.Clear();
         Tiles.Rows = Tiles.Columns = (int)Math.Sqrt(layout);
@@ -143,6 +194,8 @@ public partial class MainWindow : Window
         {
             CameraTile tile = new(camera, crops.TryGetValue(camera.Id, out Rect crop) ? crop : null);
             tile.Selected += item => SelectCamera(item.Camera);
+            if (realProject is not null)
+                tile.Import += async item => await BrowseVideosAsync(item.Camera);
             tile.OpenSingle += item => ToggleSingle(item.Camera);
             tile.CropChanged += item => crops[item.Camera.Id] = item.Crop;
             tile.Seek += (item, time) =>
@@ -150,6 +203,8 @@ public partial class MainWindow : Window
                 SelectCamera(item.Camera);
                 SetPosition(time);
             };
+            if (showCameraPreview && cameraPreview?.Camera == camera)
+                tile.SetLiveFrame(cameraPreview);
             tile.ContextMenu = CreateTileMenu(tile);
             cameraTiles.Add(tile);
             Tiles.Children.Add(tile);
@@ -161,16 +216,39 @@ public partial class MainWindow : Window
             button.Background = Drawing.Brush(active ? "Selected" : "Paper");
             AutomationProperties.SetItemStatus(button, active ? "선택" : "");
         }
-        RestoreLayout.Visibility = previousLayout.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        RestoreLayout.Visibility = previousLayout.HasValue && FeedPanel.Visibility != Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
         RefreshScope();
     }
 
     private static int ReadNumber(Button button) => int.Parse((string)button.Tag, CultureInfo.InvariantCulture);
 
+    private void ResizeSidebarBounds(object sender, SizeChangedEventArgs e)
+    {
+        SidebarColumn.MaxWidth = Math.Clamp(e.NewSize.Width - VideoColumn.MinWidth - SplitterColumn.Width.Value,
+            SidebarColumn.MinWidth, 520);
+        if (TimelineScroll is not null)
+            TimelineScroll.MaxHeight = Math.Clamp(e.NewSize.Height - 395, 146, 235);
+    }
+
     private ContextMenu CreateTileMenu(CameraTile tile)
     {
         ContextMenu menu = new();
-        menu.Items.Add(MenuCommand("화면 저장", "현재 타일을 PNG로 저장", () => SaveCapture(tile)));
+        var liveView = MenuCommand("실시간 보기", "녹화 화면과 저장 영상 사이를 전환합니다.", () =>
+        {
+            showCameraPreview = !showCameraPreview;
+            UpdateLiveTile();
+        });
+        liveView.IsCheckable = true;
+        liveView.Visibility = Visibility.Collapsed;
+        menu.Items.Add(liveView);
+        menu.Opened += (_, _) =>
+        {
+            liveView.Visibility = IsRecordingCamera(tile.Camera) ? Visibility.Visible : Visibility.Collapsed;
+            liveView.IsChecked = showCameraPreview;
+        };
+        var save = MenuCommand("화면 저장", "현재 타일을 PNG로 저장", () => SaveCapture(tile));
+        menu.Items.Add(save);
         MenuItem all = MenuCommand("분할 저장", "현재 분할 화면을 PNG 한 장으로 저장", () => SaveCapture(null));
         menu.Items.Add(all);
         MenuItem split = new() { Header = "화면 분할" };
@@ -188,14 +266,29 @@ public partial class MainWindow : Window
         menu.Items.Add(split);
         menu.Items.Add(new Separator());
         MenuItem tag = MenuCommand("태그 저장", "현재 원본 프레임에 이름과 메모 저장", () => AddTag(tile));
-        MenuItem reset = MenuCommand("확대 초기화", "이 타일의 사각형 확대 해제 (Esc)", tile.ResetCrop);
+        MenuItem reset = MenuCommand(CameraTile.ResetAction, "이 타일의 사각형 확대 해제 (더블클릭 또는 Esc)", tile.ResetCrop);
         menu.Items.Add(tag);
         menu.Items.Add(reset);
+        if (realProject is { } project)
+        {
+            MenuItem register = new() { Header = "영상 등록", ToolTip = "이 카메라에 녹화 파일 추가" };
+            register.Click += async (_, _) => await BrowseVideosAsync(tile.Camera);
+            var remove = MenuCommand("영상 제거", "이 카메라에서 제거할 등록 영상 선택", () => RemoveVideo(tile));
+            menu.Items.Insert(0, new Separator());
+            menu.Items.Insert(0, remove);
+            menu.Items.Insert(0, register);
+            menu.Opened += (_, _) =>
+            {
+                register.IsEnabled = !importing;
+                remove.IsEnabled = !importing && !submittingJob && project.VideosFor(tile.Camera).Length > 0;
+            };
+        }
         menu.Opened += (_, _) =>
         {
             SelectCamera(tile.Camera);
             all.IsEnabled = layout != 1;
-            tag.IsEnabled = playback.FrameAt(tile.Camera, position).HasVideo;
+            save.IsEnabled = tile.CurrentReference is not null;
+            tag.IsEnabled = tile.CurrentReference is not null;
             reset.IsEnabled = tile.IsZoomed;
         };
         menu.Closed += (_, _) =>
@@ -218,7 +311,12 @@ public partial class MainWindow : Window
         if (selectedCamera == camera)
             return;
         selectedCamera = camera;
-        RefreshScope();
+        if (realProject is not null && layout == 16)
+            CancelReads(clearFrames: false);
+        if (cameraTiles.Any(tile => tile.Camera == camera))
+            RefreshScope();
+        else
+            RebuildTiles();
     }
 
     private void SelectLayout(object sender, RoutedEventArgs e) => SetLayout(ReadNumber((Button)sender));
@@ -260,16 +358,16 @@ public partial class MainWindow : Window
     {
         SyncCalendar();
         DayLabel.Text = $"{day:yyyy-MM-dd}  UTC+09:00";
-        int index = Array.IndexOf(playback.RecordingDays.ToArray(), day);
-        PreviousDay.IsEnabled = index > 0;
-        NextDay.IsEnabled = index >= 0 && index < playback.RecordingDays.Count - 1;
+        PreviousDay.IsEnabled = playback.RecordingDays.Any(date => date < day);
+        NextDay.IsEnabled = playback.RecordingDays.Any(date => date > day);
         RefreshScope();
+        RequestAnalysisRefresh();
     }
 
     private void SyncCalendar()
     {
         updatingCalendar = true;
-        CalendarPicker.SelectedDate = day.ToDateTime(TimeOnly.MinValue);
+        CalendarPicker.SelectedDate = playback.RecordingDays.Contains(day) ? day.ToDateTime(TimeOnly.MinValue) : null;
         CalendarPicker.DisplayDate = day.ToDateTime(TimeOnly.MinValue);
         updatingCalendar = false;
     }
@@ -288,22 +386,38 @@ public partial class MainWindow : Window
     private void MoveDay(object sender, RoutedEventArgs e)
     {
         var days = playback.RecordingDays.ToArray();
-        int index = Array.IndexOf(days, day) + ReadNumber((Button)sender);
-        if (index >= 0 && index < days.Length)
-            MoveToDay(days[index]);
+        var candidates = ReadNumber((Button)sender) < 0 ? days.Reverse().Where(date => date < day) : days.Where(date => date > day);
+        DateOnly date = candidates.FirstOrDefault();
+        if (date != default)
+            MoveToDay(date);
     }
 
     private void MoveToDay(DateOnly target)
     {
-        DateTimeOffset start = DemoServices.StartOfDay(target);
+        DateTimeOffset start = DayStartFor(target);
         AnalysisSpan? earliest = results.Progress(selectedCamera, target).FirstOrDefault(span => span.State != AnalysisState.Missing);
+        if (earliest is null && realProject is not null)
+            earliest = playback.Cameras.SelectMany(camera => results.Progress(camera, target))
+                .Where(span => span.State != AnalysisState.Missing).OrderBy(span => span.Start).FirstOrDefault();
         SetPosition(earliest?.Start ?? start);
     }
 
-    private void SetPosition(DateTimeOffset time)
+    private void SetPosition(DateTimeOffset time) => SetPosition(time, continuous: false);
+
+    private void SetPosition(DateTimeOffset time, bool continuous, FrameReference? exact = null)
     {
-        DateTimeOffset first = DemoServices.StartOfDay(playback.RecordingDays[0]);
-        DateTimeOffset limit = DemoServices.StartOfDay(playback.RecordingDays[^1]).AddDays(1);
+        if (playback.RecordingDays.Count == 0)
+            return;
+        if (!continuous && FeedPanel.Visibility == Visibility.Visible)
+            lastFeedPreview = 0;
+        if (!continuous && realProject is not null)
+        {
+            CancelReads();
+            exactFrame = exact;
+        }
+        time = time.ToOffset(RecordingProject.Offset);
+        DateTimeOffset first = DayStartFor(playback.RecordingDays[0]);
+        DateTimeOffset limit = DayStartFor(playback.RecordingDays[^1]).AddDays(1);
         time = time < first ? first : time >= limit ? limit.AddTicks(-1) : time;
         position = time;
         DateOnly target = DateOnly.FromDateTime(time.DateTime);
@@ -327,8 +441,8 @@ public partial class MainWindow : Window
     private void ZoomTimeline(double anchor, int direction)
     {
         TimeSpan width = viewEnd - viewStart;
-        double desired = width.TotalMinutes * (direction > 0 ? 0.60 : 1 / 0.60);
-        TimeSpan resized = TimeSpan.FromMinutes(Math.Clamp(desired, 5, 24 * 60));
+        double desired = width.TotalSeconds * (direction > 0 ? 0.60 : 1 / 0.60);
+        TimeSpan resized = TimeSpan.FromSeconds(Math.Clamp(desired, 5, TimeSpan.FromDays(1).TotalSeconds));
         SetViewport(viewStart + width * anchor - resized * anchor, resized);
         RefreshScope();
     }
@@ -340,6 +454,32 @@ public partial class MainWindow : Window
         viewEnd = viewStart + width;
     }
 
+    private void PanTimeline(object sender, RoutedEventArgs e)
+    {
+        if (playback.RecordingDays.Count == 0)
+            return;
+
+        bool earlier = sender == PanEarlier;
+        TimeSpan width = viewEnd - viewStart;
+        if (earlier ? viewStart <= DayStart : viewEnd >= DayEnd)
+        {
+            var days = playback.RecordingDays;
+            DateOnly adjacent = earlier ? days.LastOrDefault(date => date < day) : days.FirstOrDefault(date => date > day);
+            if (adjacent == default)
+                return;
+
+            SetPlaying(false);
+            day = adjacent;
+            SetViewport(earlier ? DayEnd - width : DayStart, width);
+            RefreshDay();
+            return;
+        }
+
+        SetPlaying(false);
+        SetViewport(viewStart + width * (earlier ? -0.125 : 0.125), width);
+        RefreshViewport();
+    }
+
     private void ScopeChanged(object sender, RoutedEventArgs e)
     {
         if (ready)
@@ -348,14 +488,40 @@ public partial class MainWindow : Window
 
     private void RefreshScope()
     {
+        RefreshJobAvailability();
         SelectedCameraName.Text = selectedCamera.Name;
         SelectedCameraName.ToolTip = selectedCamera.Name;
         ScoreText.Text = $"{MinScore}%";
-        IReadOnlyList<AnalysisSpan> spans = results.Progress(selectedCamera, day);
-        IReadOnlyList<TimelineEvent> items = results.Events(AllCameras.IsChecked == true ? null : selectedCamera, viewStart, viewEnd, MinScore);
-        Timeline.SetData(viewStart, viewEnd, position, spans, items);
+        RefreshViewport();
         RefreshPosition();
-        RefreshEvents();
+    }
+
+    private void RefreshViewport()
+    {
+        TimelineStart.Text = viewStart.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        TimelineEnd.Text = viewEnd.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        TimelineStart.ToolTip = $"시작 {viewStart:yyyy-MM-dd HH:mm:ss.fff zzz}";
+        TimelineEnd.ToolTip = $"끝 {viewEnd:yyyy-MM-dd HH:mm:ss.fff zzz}";
+        bool hasRecordings = playback.RecordingDays.Count > 0;
+        PanEarlier.IsEnabled = hasRecordings && (viewStart > DayStart || PreviousDay.IsEnabled);
+        PanLater.IsEnabled = hasRecordings && (viewEnd < DayEnd || NextDay.IsEnabled);
+        visibleLanes = cameraTiles.Select(tile =>
+        {
+            var spans = results.Progress(tile.Camera, day);
+            return new RecordingLane(tile.Camera, spans,
+                realProject?.RecordingRanges(tile.Camera, day) ?? RecordingLane.DemoRanges(spans),
+                realProject?.HasRecording(tile.Camera) ?? true);
+        }).ToArray();
+        RefreshReport();
+        UpdateTimeFilterButtons();
+        RequestDetailRefresh();
+        EditFeaturesButton.IsEnabled = realProject?.HasRecording(selectedCamera) == true;
+        for (int index = 0; index < cameraTiles.Count; index++)
+        {
+            var tile = cameraTiles[index];
+            tile.SetProgress(visibleLanes[index], viewStart, viewEnd, Detections.IsChecked == true, MinScore);
+            tile.SetFeatures(FeatureOverlay.IsChecked == true ? realProject?.FeaturesFor(tile.Camera) ?? [] : []);
+        }
     }
 
     private void RefreshPosition()
@@ -363,19 +529,27 @@ public partial class MainWindow : Window
         Clock.Text = position.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         Clock.ToolTip = $"{position:yyyy-MM-dd HH:mm:ss.fff zzz}";
         Timeline.SetPosition(position);
+        RefreshFeedPosition();
+        RefreshRecordingNavigation();
+        if (realProject is not null)
+        {
+            if (IsLoaded)
+                RefreshRealFrames();
+            return;
+        }
         foreach (CameraTile tile in cameraTiles)
         {
             tile.IsSelected = tile.Camera == selectedCamera;
-            DemoFrame frame = playback.FrameAt(tile.Camera, position);
+            PlaybackFrame frame = playback.FrameAt(tile.Camera, position);
             if (layout == 16 && tile.Camera != selectedCamera && playbackTimer.IsEnabled && frame.HasVideo)
             {
                 long pts = frame.Source.Pts / 25 * 25;
                 frame = frame with { Source = frame.Source with { Pts = pts } };
             }
-            tile.Update(frame, results.Progress(tile.Camera, day), viewStart, viewEnd, Detections.IsChecked == true, MinScore);
+            tile.SetFrame(frame, position);
         }
         bool video = playback.FrameAt(selectedCamera, position).HasVideo;
-        ObjectCounts.Text = !video ? "영상 없음" : $"사람 {(MinScore <= 65 ? 1 : 0)}명 / 차량 {(MinScore <= 89 ? 1 : 0)}대";
+        ObjectCounts.Text = !video ? "시간대 공백" : $"사람 {(MinScore <= 65 ? 1 : 0)}명 / 차량 {(MinScore <= 89 ? 1 : 0)}대";
     }
 
     private void TogglePlayback(object sender, RoutedEventArgs e) => SetPlaying(!playbackTimer.IsEnabled);
@@ -384,6 +558,11 @@ public partial class MainWindow : Window
     {
         if (value)
         {
+            if (realProject is not null && realProject.Range is null)
+                return;
+            if (realProject?.Range is { } range && (position < range.Start || position >= range.End.AddTicks(-1)))
+                SetPosition(range.Start);
+            exactFrame = null;
             lastPlaybackTick = Stopwatch.GetTimestamp();
             playbackTimer.Start();
         }
@@ -393,6 +572,7 @@ public partial class MainWindow : Window
         }
         string action = value ? "일시정지" : "재생";
         PlayButton.ToolTip = action;
+        AutomationProperties.SetName(PlayButton, action);
         PlayGlyph.Data = (Geometry)FindResource(value ? "PauseIcon" : "PlayIcon");
     }
 
@@ -400,20 +580,25 @@ public partial class MainWindow : Window
     {
         long now = Stopwatch.GetTimestamp();
         var speed = double.Parse((string)((ComboBoxItem)Speed.SelectedItem).Tag, CultureInfo.InvariantCulture);
-        SetPosition(position + Stopwatch.GetElapsedTime(lastPlaybackTick, now) * speed);
+        DateTimeOffset end = realProject?.Range?.End ?? DayStartFor(playback.RecordingDays[^1]).AddDays(1);
+        DateTimeOffset target = position + Stopwatch.GetElapsedTime(lastPlaybackTick, now) * speed;
+        SetPosition(target >= end ? end.AddTicks(-1) : target, continuous: true);
         lastPlaybackTick = now;
-        if (position == DemoServices.StartOfDay(playback.RecordingDays[^1]).AddDays(1).AddTicks(-1))
+        if (target >= end)
             SetPlaying(false);
     }
 
     private void MoveEvent(object sender, RoutedEventArgs e)
     {
-        var items = results.Events(selectedCamera, DayStart, DayEnd, MinScore);
+        var items = currentReport?.Events ?? [];
         TimelineEvent? item = ReadNumber((Button)sender) < 0
             ? items.LastOrDefault(entry => entry.Time < position)
             : items.FirstOrDefault(entry => entry.Time > position);
         if (item is not null)
-            SetPosition(item.Time);
+        {
+            SetPlaying(false);
+            OpenTimelineMarker(item);
+        }
         Status.Text = item is null ? "이벤트 없음" : item.Name;
     }
 
@@ -462,13 +647,23 @@ public partial class MainWindow : Window
         bool frameStep = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
         if (!frameStep)
             SetPosition(position.AddSeconds(direction * 5));
-        else if (!playbackTimer.IsEnabled && playback.FrameAt(selectedCamera, position).HasVideo)
-            SetPosition(playback.Step(selectedCamera, position, direction));
+        else if (!playbackTimer.IsEnabled)
+        {
+            if (realProject is null && playback.FrameAt(selectedCamera, position).HasVideo)
+                SetPosition(playback.Step(selectedCamera, position, direction));
+            else if (realProject is not null)
+                StepRealFrame(direction);
+        }
         e.Handled = true;
     }
 
-    private void StartAnalysis(object sender, RoutedEventArgs e)
+    private async void StartAnalysis(object sender, RoutedEventArgs e)
     {
+        if (realProject is not null)
+        {
+            await OpenAnalysisJobAsync();
+            return;
+        }
         jobs.Enqueue(selectedCamera);
         JobsTab.IsSelected = true;
         RefreshJobs(jobs.Jobs.Max(job => job.Id));
@@ -477,6 +672,8 @@ public partial class MainWindow : Window
 
     private void RefreshJobs(int? selectedId = null)
     {
+        if (realProject is not null)
+            return;
         selectedId ??= (Queue.SelectedItem as DemoJob)?.Id;
         IReadOnlyList<DemoJob> items = jobs.Jobs;
         DemoJob? running = items.FirstOrDefault(job => job.State == JobState.Running);
@@ -507,14 +704,26 @@ public partial class MainWindow : Window
         QueuePause.IsEnabled = selected?.State is JobState.Running or JobState.Paused or JobState.Waiting;
         PriorityUp.IsEnabled = selected is { Priority: < 9, State: not JobState.Done };
         PriorityDown.IsEnabled = selected is { Priority: > 1, State: not JobState.Done };
-        string toolbarAction = running is null ? "재개" : "일시정지";
-        ToolbarJob.Content = toolbarAction;
-        ToolbarJob.ToolTip = toolbarAction;
+        ClearDemoHistory.IsEnabled = jobs.Jobs.Any(job => job.State == JobState.Done);
+        SetToolbarJobAction(running is null);
         ToolbarJob.IsEnabled = running is not null || jobs.Jobs.Any(job => job.State == JobState.Paused);
+    }
+
+    private void SetToolbarJobAction(bool resume, string? description = null)
+    {
+        string action = resume ? "작업 재개" : "작업 일시정지";
+        AutomationProperties.SetName(ToolbarJob, action);
+        ToolbarJob.ToolTip = description is null ? action : $"{action} · {description}";
+        ToolbarJobGlyph.Data = (Geometry)FindResource(resume ? "PlayIcon" : "PauseIcon");
     }
 
     private void ToggleJob(object sender, RoutedEventArgs e)
     {
+        if (realProject is not null)
+        {
+            ChangeRealJob(sender, e);
+            return;
+        }
         DemoJob? job = sender == ToolbarJob
             ? jobs.Jobs.FirstOrDefault(item => item.State == JobState.Running) ??
               jobs.Jobs.FirstOrDefault(item => item.State == JobState.Paused)
@@ -536,43 +745,16 @@ public partial class MainWindow : Window
 
     private void OpenEvents(object sender, RoutedEventArgs e)
     {
+        RestoreFeedSidebar();
         EventsTab.IsSelected = true;
         EventQuery.Focus();
     }
 
     private void OpenSettings(object sender, RoutedEventArgs e)
     {
+        RestoreFeedSidebar();
         SettingsTab.IsSelected = true;
         Score.Focus();
-    }
-
-    private void SearchEvents(object sender, TextChangedEventArgs e)
-    {
-        if (ready)
-            RefreshEvents();
-    }
-
-    private void RefreshEvents()
-    {
-        TimelineEvent? selected = EventList.SelectedItem as TimelineEvent;
-        string query = EventQuery.Text.Trim();
-        var items = results.Events(selectedCamera, DayStart, DayEnd, MinScore).Where(item =>
-            item.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
-            item.Note.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToArray();
-        EventList.ItemsSource = items;
-        if (selected is not null && items.Contains(selected))
-            EventList.SelectedItem = selected;
-        EventCount.Text = $"{items.Length:N0}건";
-        EventJump.IsEnabled = EventList.SelectedItem is not null;
-    }
-
-    private void ShowEventDetails(object sender, SelectionChangedEventArgs e)
-    {
-        if (!ready)
-            return;
-        TimelineEvent? item = EventList.SelectedItem as TimelineEvent;
-        EventDetails.Text = item is null ? "" : item.Score is int score ? $"{item.Camera.Name}  {score}%" : item.Note;
-        EventJump.IsEnabled = item is not null;
     }
 
     private void OpenEvent(object sender, MouseButtonEventArgs e)
@@ -595,23 +777,30 @@ public partial class MainWindow : Window
     private void JumpToSelectedEvent()
     {
         if (EventList.SelectedItem is TimelineEvent item)
-        {
-            SetPlaying(false);
-            SetPosition(playback.OriginalTime(item.Source));
-        }
+            OpenTimelineMarker(item);
+    }
+
+    private void OpenTimelineMarker(TimelineEvent item)
+    {
+        SetPlaying(false);
+        SelectCamera(item.Camera);
+        SetPosition(playback.OriginalTime(item.Source), continuous: false, exact: item.Source);
     }
 
     private void AddTag(CameraTile tile)
     {
         SetPlaying(false);
-        DemoFrame frame = playback.FrameAt(tile.Camera, position);
+        PlaybackFrame? frame = tile.CurrentFrame;
         var dialog = new TagDialog { Owner = this };
-        if (frame.HasVideo && dialog.ShowDialog() == true)
+        if (frame?.HasVideo == true && dialog.ShowDialog() == true)
         {
-            results.AddTag(frame, dialog.TagName, dialog.Note);
-            EventsTab.IsSelected = true;
-            RefreshScope();
-            Status.Text = "태그 저장";
+            RunProjectChange(() =>
+            {
+                results.AddTag(frame, dialog.TagName, dialog.Note);
+                EventsTab.IsSelected = true;
+                RefreshScope();
+                Status.Text = "태그 저장";
+            });
         }
     }
 
@@ -621,6 +810,13 @@ public partial class MainWindow : Window
     private void SaveCapture(CameraTile? tile)
     {
         SetPlaying(false);
+        if (tile is not null && tile.CurrentReference is null)
+        {
+            Status.Text = "영상 없음";
+            return;
+        }
+        CameraTile[] targets = tile is null ? cameraTiles.ToArray() : [tile];
+        var frames = targets.Select(target => target.CurrentFrame).ToArray();
         var dialog = new CaptureDialog { Owner = this };
         if (dialog.ShowDialog() != true)
             return;
@@ -634,38 +830,43 @@ public partial class MainWindow : Window
         if (path.ShowDialog(this) != true)
             return;
 
-        CameraTile[] targets = tile is null ? cameraTiles.ToArray() : [tile];
         int columns = tile is null ? Tiles.Columns : 1;
-        int cellWidth = tile is null ? 480 : 960;
-        int cellHeight = cellWidth * 9 / 16;
-        int rows = (targets.Length + columns - 1) / columns;
+        int cellWidth = tile is null ? 480 : frames[0] is { SourceWidth: > 0 } source ? source.SourceWidth : 960;
+        int cellHeight = tile is null ? 270 : frames[0] is { SourceHeight: > 0 } sized ? sized.SourceHeight : 540;
+        int rows = tile is null ? Tiles.Rows : 1;
+        try
+        {
+            using FileStream file = File.Create(path.FileName);
+            WriteCapture(file, targets, frames, columns, rows, cellWidth, cellHeight, dialog.IncludeOverlays);
+            Status.Text = "화면 저장";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            MessageBox.Show(this, ex.Message, "저장 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    internal static void WriteCapture(Stream output, CameraTile[] targets, PlaybackFrame?[] frames, int columns, int rows,
+        int cellWidth, int cellHeight, bool overlays)
+    {
         DrawingVisual visual = new();
         using (DrawingContext dc = visual.RenderOpen())
         {
             for (int index = 0; index < targets.Length; index++)
             {
                 Rect rect = new(index % columns * cellWidth, index / columns * cellHeight, cellWidth, cellHeight);
-                targets[index].DrawCapture(dc, rect, dialog.IncludeOverlays);
+                targets[index].DrawCapture(dc, rect, overlays, frames[index]);
             }
         }
 
-        try
-        {
-            RenderTargetBitmap bitmap = new(columns * cellWidth, rows * cellHeight, 96, 96, PixelFormats.Pbgra32);
-            bitmap.Render(visual);
-            PngBitmapEncoder encoder = new();
-            BitmapMetadata metadata = new("png");
-            string references = string.Join(" | ", targets.Select(target => target.CurrentReference is FrameReference source
-                ? FormattableString.Invariant($"{source.MediaId}/{source.StreamId}/{source.Pts}/{source.TimeBase}") : "-"));
-            metadata.SetQuery("/tEXt/{str=SourceFrames}", references);
-            encoder.Frames.Add(BitmapFrame.Create(bitmap, null, metadata, null));
-            using FileStream file = File.Create(path.FileName);
-            encoder.Save(file);
-            Status.Text = "화면 저장";
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            MessageBox.Show(this, ex.Message, "저장 오류", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
+        RenderTargetBitmap bitmap = new(columns * cellWidth, rows * cellHeight, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        PngBitmapEncoder encoder = new();
+        BitmapMetadata metadata = new("png");
+        string references = string.Join(" | ", frames.Select(frame => frame is { HasVideo: true }
+            ? FormatReference(frame.Source) : "-"));
+        metadata.SetQuery("/tEXt/{str=SourceFrames}", references);
+        encoder.Frames.Add(BitmapFrame.Create(bitmap, null, metadata, null));
+        encoder.Save(output);
     }
 }

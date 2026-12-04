@@ -13,7 +13,7 @@ public sealed record YoloOptions
     public float NmsIou { get; init; } = 0.45f;
 }
 
-/// <summary>Runs one raw COCO YOLO detection model on the CPU.</summary>
+/// <summary>Runs a raw COCO YOLO detection model. The public constructor uses the CPU.</summary>
 public sealed class CpuYoloDetector : IFrameDetector, IDisposable
 {
     private const int ClassCount = 80;
@@ -25,7 +25,19 @@ public sealed class CpuYoloDetector : IFrameDetector, IDisposable
     private readonly long[] inputShape;
     private readonly int tensorLength;
 
-    public CpuYoloDetector(string modelPath, YoloOptions options)
+    public CpuYoloDetector(string modelPath, YoloOptions options) : this(modelPath, options, null)
+    {
+    }
+
+    public static CpuYoloDetector CreateDirectML(string modelPath, YoloOptions options, GpuAdapter adapter)
+    {
+        ArgumentNullException.ThrowIfNull(adapter);
+        if (!adapter.SupportsDirectML)
+            throw new ArgumentException("The selected adapter must support Direct3D 12 hardware acceleration.", nameof(adapter));
+        return new CpuYoloDetector(modelPath, options, adapter.Index);
+    }
+
+    private CpuYoloDetector(string modelPath, YoloOptions options, int? directMlAdapterIndex)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelPath);
         ArgumentNullException.ThrowIfNull(options);
@@ -44,6 +56,12 @@ public sealed class CpuYoloDetector : IFrameDetector, IDisposable
             IntraOpNumThreads = options.CpuThreads,
             ExecutionMode = ExecutionMode.ORT_SEQUENTIAL
         };
+        if (directMlAdapterIndex is int index)
+        {
+            sessionOptions.EnableMemoryPattern = false;
+            sessionOptions.AppendExecutionProvider_DML(index);
+            sessionOptions.AddSessionConfigEntry("session.disable_cpu_ep_fallback", "1");
+        }
         session = new InferenceSession(modelPath, sessionOptions);
         try
         {

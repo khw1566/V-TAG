@@ -2,6 +2,7 @@ namespace VTag.Media;
 
 public readonly record struct VideoTimeBase
 {
+    [System.Text.Json.Serialization.JsonConstructor]
     public VideoTimeBase(int numerator, int denominator)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(numerator);

@@ -8,5 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/VTag.Tracking/VTag.Tracking.csproj" />
     <ProjectReference Include="../../src/VTag.Worker/VTag.Worker.csproj" />
+    <None Update="cpu-crossing.onnx" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="detail-crop.onnx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

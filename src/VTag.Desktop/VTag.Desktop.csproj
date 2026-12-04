@@ -5,5 +5,18 @@
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <ApplicationIcon>Assets/vtag.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VTag.Media\VTag.Media.csproj" />
+    <ProjectReference Include="..\VTag.Timeline\VTag.Timeline.csproj" />
+    <ProjectReference Include="..\VTag.Worker\VTag.Worker.csproj" />
+    <InternalsVisibleTo Include="VTag.Desktop.Verification" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets/vtag-logo.svg" />
+    <Resource Include="Assets/vtag.ico" />
+    <None Update="Models/yolox-nano-vtag.onnx;Models/YOLOX-LICENSE.txt;Models/YOLOX-NOTICE.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

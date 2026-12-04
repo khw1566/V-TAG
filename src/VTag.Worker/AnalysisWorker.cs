@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using VTag.Media;
 using VTag.Storage;
 
 namespace VTag.Worker;
@@ -8,7 +9,7 @@ public interface ISegmentAnalyzer
     ValueTask<SegmentOutput> AnalyzeAsync(SegmentWork segment, CancellationToken cancellationToken);
 }
 
-public enum AnalysisFailureKind { Temporary, DamagedSegment, InputUnavailable, InputChanged, StorageFull }
+public enum AnalysisFailureKind { Temporary, DamagedSegment, InputUnavailable, InputChanged, StorageFull, Configuration, Gpu }
 
 public sealed class AnalysisFailureException(AnalysisFailureKind kind, string message, Exception? inner = null)
     : Exception(message, inner)
@@ -36,7 +37,8 @@ public sealed class AnalysisWorker
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var worker = store.AcquireWorker();
-        while (await ProcessNextAsync(cancellationToken).ConfigureAwait(false))
+        using var details = new DetailWorker(store, new FfmpegVideoMedia());
+        while (await ProcessNextAsync(details, cancellationToken).ConfigureAwait(false))
         {
         }
     }
@@ -46,23 +48,38 @@ public sealed class AnalysisWorker
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(pollInterval, TimeSpan.Zero);
         cancellationToken.ThrowIfCancellationRequested();
         using var worker = store.AcquireWorker();
+        using var details = new DetailWorker(store, new FfmpegVideoMedia());
         while (true)
         {
-            if (!await ProcessNextAsync(cancellationToken).ConfigureAwait(false))
+            if (!await ProcessNextAsync(details, cancellationToken).ConfigureAwait(false))
                 await Task.Delay(pollInterval, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private async ValueTask<bool> ProcessNextAsync(CancellationToken cancellationToken)
+    private async ValueTask<bool> ProcessNextAsync(DetailWorker details, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        var claim = store.ClaimNext();
-        if (claim is null)
-            return false;
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var detail = store.NextDetail();
+            if (store.ClaimNext(minimumPriority: detail?.Priority) is { } claim)
+            {
+                await ProcessClaimAsync(claim, cancellationToken).ConfigureAwait(false);
+                return true;
+            }
+            if (detail is null)
+                return false;
+            if (await details.ProcessNextAsync(cancellationToken).ConfigureAwait(false))
+                return true;
+        }
+    }
 
+    internal async Task ProcessClaimAsync(SegmentClaim claim, CancellationToken cancellationToken)
+    {
         var committing = false;
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var output = await analyzer.AnalyzeAsync(claim.Work, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             committing = true;
@@ -81,7 +98,9 @@ public sealed class AnalysisWorker
                 AnalysisFailureKind.Temporary when claim.Work.PreviousFailures < maximumAttempts - 1 => SegmentFailure.Retry,
                 AnalysisFailureKind.InputUnavailable => SegmentFailure.WaitForInput,
                 AnalysisFailureKind.InputChanged => SegmentFailure.FailJob,
-                AnalysisFailureKind.StorageFull => SegmentFailure.Pause,
+                AnalysisFailureKind.StorageFull or AnalysisFailureKind.Configuration => SegmentFailure.Pause,
+                AnalysisFailureKind.Gpu when claim.Work.Options.CpuFallback is null => SegmentFailure.SwitchToCpu,
+                AnalysisFailureKind.Gpu => SegmentFailure.Pause,
                 _ => SegmentFailure.Skip
             };
             store.Release(claim, disposition, error.Message);
@@ -94,11 +113,15 @@ public sealed class AnalysisWorker
         {
             store.Release(claim, SegmentFailure.Pause, error.Message);
         }
-        catch (Exception error) when (committing && (error is ArgumentException or SqliteException or IOException))
+        catch (Exception error) when (committing &&
+            (error is ArgumentException || error is SqliteException { SqliteErrorCode: 19 }))
+        {
+            store.Release(claim, SegmentFailure.Pause, error.Message);
+        }
+        catch (Exception error) when (committing && (error is SqliteException or IOException))
         {
             store.Release(claim, SegmentFailure.Pause, error.Message);
             throw;
         }
-        return true;
     }
 }

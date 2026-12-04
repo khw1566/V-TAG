@@ -35,21 +35,33 @@ internal static class StorageBoundaryChecks
         Check(store.GetJobs().Single().State == JobState.Completed, "Boundary case completes");
 
         var rejected = new ProjectStore(Path.Combine(root, "invalid-result.db"));
-        rejected.Enqueue(job);
-        try
+        var invalidRange = job with { Priority = 2 };
+        var duplicate = job with { JobId = Guid.NewGuid(), Priority = 1, Options = job.Options with { RunId = "duplicate" } };
+        var valid = job with { JobId = Guid.NewGuid(), Options = job.Options with { RunId = "valid" } };
+        rejected.Enqueue(invalidRange);
+        rejected.Enqueue(duplicate);
+        rejected.Enqueue(valid);
+        await new AnalysisWorker(rejected, new Analyzer(work =>
         {
-            await new AnalysisWorker(rejected, new Analyzer(work => new SegmentOutput(
-                [Crossing(work, work.Input.ProjectRange.End) with { Kind = ResultKind.Detection }],
-                [], ReadOnlyMemory<byte>.Empty))).RunUntilIdleAsync();
-            throw new InvalidOperationException("The out-of-range detection was accepted.");
-        }
-        catch (ArgumentException)
+            var result = Crossing(work, work.Input.ProjectRange.Start);
+            if (work.JobId == invalidRange.JobId)
+                return new SegmentOutput([result, result with { Key = "invalid", Kind = ResultKind.Detection,
+                    ProjectTime = work.Input.ProjectRange.End }], [], ReadOnlyMemory<byte>.Empty);
+            if (work.JobId == duplicate.JobId)
+                return new SegmentOutput([result, result], [], ReadOnlyMemory<byte>.Empty);
+            return Output(work, occurrence);
+        })).RunUntilIdleAsync();
+        foreach (var invalid in new[] { invalidRange, duplicate })
         {
-            Check(rejected.GetJobs().Single().State == JobState.Paused &&
-                rejected.GetSegments(job.JobId).First().State == SegmentState.Pending,
-                "A rejected commit leaves a resumable job and releases the claim");
+            Check(rejected.GetJobs().Single(item => item.JobId == invalid.JobId) is { State: JobState.Paused, Reason: not null } &&
+                rejected.GetSegments(invalid.JobId).All(segment => segment.State == SegmentState.Pending) &&
+                !rejected.ReadResults(eventFilter with { RunId = invalid.Options.RunId }).Any(),
+                "A rejected commit rolls back its results and leaves a resumable job");
         }
-        Console.WriteLine("PASS delayed event ownership and timed queries, per-track slot identity, rejected commit");
+        Check(rejected.GetJobs().Single(item => item.JobId == valid.JobId).State == JobState.Completed &&
+            rejected.ReadResults(eventFilter with { RunId = valid.Options.RunId }).Count() == 1,
+            "The same worker completes the next valid job after both rejected commits");
+        Console.WriteLine("PASS delayed event ownership, per-track slots, rejected commit isolation and queue continuation");
     }
 
     private static JobRequest Job()

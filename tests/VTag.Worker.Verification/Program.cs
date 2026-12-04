@@ -5,6 +5,24 @@ using VTag.Timeline;
 using VTag.Worker;
 using Tracking = VTag.Tracking;
 
+if (args is ["multi-crash", var multiPath, var multiPhase])
+{
+    MultiDeviceChecks.Crash(multiPath, multiPhase);
+    throw new InvalidOperationException("The multi-device crash child survived.");
+}
+
+if (args is ["detail-crash", var detailPath, var detailPhase])
+{
+    await DetailChecks.CrashAsync(detailPath, detailPhase);
+    throw new InvalidOperationException("The detail crash child survived.");
+}
+
+if (args is ["cpu-crash", var cpuChildPath, var cpuPhase])
+{
+    await CpuIntegrationChecks.CrashAsync(cpuChildPath, cpuPhase);
+    throw new InvalidOperationException("The CPU crash child survived.");
+}
+
 if (args is ["crash", var childPath, var phase])
 {
     CrashChild(childPath, phase);
@@ -15,6 +33,11 @@ var root = Path.Combine(Path.GetTempPath(), "VTag-worker-verification", Guid.New
 Directory.CreateDirectory(root);
 try
 {
+    if (args is ["--soak"])
+    {
+        await MultiDeviceChecks.SoakAsync(root, RunCrashChild);
+        return;
+    }
     await VerifyCrashRecovery(root);
     await VerifyBoundaryRecovery(root);
     await VerifyCaptureMigration(root);
@@ -22,6 +45,9 @@ try
     await VerifyFailureStates(root);
     await VerifyCaptureLimit(root);
     await StorageBoundaryChecks.RunAsync(root);
+    await CpuIntegrationChecks.RunAsync(root, RunCrashChild);
+    await DetailChecks.VerifyAsync(root, RunCrashChild);
+    await MultiDeviceChecks.VerifyAsync(root);
 }
 finally
 {
@@ -88,12 +114,12 @@ static void CrashChild(string path, string phase)
     Kill();
 }
 
-static async Task RunCrashChild(string path, string phase)
+static async Task RunCrashChild(string path, string phase, string command = "crash")
 {
-    var startInfo = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+    var startInfo = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
     if (string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "dotnet", StringComparison.OrdinalIgnoreCase))
         startInfo.ArgumentList.Add(typeof(FakeAnalyzer).Assembly.Location);
-    foreach (var arg in new[] { "crash", path, phase })
+    foreach (var arg in new[] { command, path, phase })
         startInfo.ArgumentList.Add(arg);
     using var process = Process.Start(startInfo)!;
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -203,6 +229,10 @@ static async Task VerifyCaptureMigration(string root)
             ALTER TABLE captures RENAME TO capture_slots_v2;
             CREATE TABLE captures AS SELECT * FROM capture_slots_v2;
             DROP TABLE capture_slots_v2;
+            DROP TABLE detail_work;
+            DROP TABLE detail_reviews;
+            ALTER TABLE jobs DROP COLUMN detail_paused;
+            ALTER TABLE segments DROP COLUMN inference_device;
             PRAGMA user_version = 1;
             INSERT INTO captures(job_id, ordinal, capture_key, track_id, file_name, byte_length, payload)
             SELECT job_id, 1, capture_key, track_id, NULL, 0, payload FROM captures WHERE ordinal = 0;
@@ -212,7 +242,9 @@ static async Task VerifyCaptureMigration(string root)
     store = new ProjectStore(path);
     Require(store.GetCaptures(job.JobId, "track-1").SequenceEqual(originals),
         "Version 1 migration retains the usable file for a duplicate capture slot");
-    Console.WriteLine("PASS version 1 capture slot migration");
+    Require(store.GetSegments(job.JobId).All(segment => segment.Device is null),
+        "Legacy segments keep an unknown inference device");
+    Console.WriteLine("PASS legacy capture slot and inference device migration");
 }
 
 static void RequireRejected(Action action, string message)
