@@ -1,0 +1,115 @@
+{
+ "model_ms_threads1": 57.13,
+ "model_ms_threads2": 38.4,
+ "model_ms_threads4": 23.53,
+ "model_ms_threads8": 130.97,
+ "python_preprocess_ms": 20.1,
+ "four_tiles": {
+  "vehicle": {
+   "tp": 2200,
+   "fp": 1240,
+   "fn": 3757,
+   "precision": 0.64,
+   "recall": 0.369,
+   "f1": 0.468,
+   "ap50": 0.447
+  },
+  "person": {
+   "tp": 0,
+   "fp": 25,
+   "fn": 7,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "ap50": 0.001
+  },
+  "twowheel": {
+   "tp": 2,
+   "fp": 1,
+   "fn": 66,
+   "precision": 0.667,
+   "recall": 0.029,
+   "f1": 0.056,
+   "ap50": 0.022
+  },
+  "ms_per_image": 204.8,
+  "breakdown": {
+   "period:day": {
+    "tp": 985,
+    "fn": 1785,
+    "fp": 544,
+    "imgs": 288
+   },
+   "period:dusk": {
+    "fn": 1321,
+    "fp": 509,
+    "imgs": 305,
+    "tp": 811
+   },
+   "period:night": {
+    "tp": 404,
+    "fn": 651,
+    "fp": 187,
+    "imgs": 157
+   },
+   "size:L(>=96)": {
+    "tp": 447,
+    "fn": 616
+   },
+   "size:M(32-96)": {
+    "tp": 1511,
+    "fn": 1936
+   },
+   "size:S(<32px)": {
+    "fn": 1205,
+    "tp": 242
+   }
+  },
+  "vehicle_class_confusion": {
+   "car->car": 1755,
+   "truck->car": 171,
+   "truck->truck": 83,
+   "truck->bus": 68,
+   "car->truck": 34,
+   "bus->bus": 31,
+   "bus->car": 24,
+   "car->bus": 17,
+   "bus->truck": 6,
+   "trailer->truck": 4,
+   "trailer->bus": 3,
+   "smallbus->bus": 2,
+   "smallbus->car": 1,
+   "smallbus->truck": 1
+  },
+  "vehicle_threshold_sweep": {
+   "0.2": {
+    "precision": 0.466,
+    "recall": 0.477
+   },
+   "0.25": {
+    "precision": 0.559,
+    "recall": 0.422
+   },
+   "0.3": {
+    "precision": 0.64,
+    "recall": 0.369
+   },
+   "0.4": {
+    "precision": 0.797,
+    "recall": 0.283
+   },
+   "0.5": {
+    "precision": 0.892,
+    "recall": 0.202
+   },
+   "0.6": {
+    "precision": 0.94,
+    "recall": 0.123
+   },
+   "0.7": {
+    "precision": 0.974,
+    "recall": 0.056
+   }
+  }
+ }
+}

@@ -1,0 +1,14 @@
+﻿{
+    "name":  "static-bal_old",
+    "exit":  0,
+    "wall_s":  71.8,
+    "video_s":  180,
+    "speed_x":  2.51,
+    "worker_cpu_s":  135.7,
+    "ffmpeg_cpu_s":  88.6,
+    "avg_cpu_pct_of_machine":  39,
+    "peak_worker_mb":  284,
+    "peak_ffmpeg_mb":  134,
+    "status":  "e45c8d82-e879-40a9-a33f-45722ee9eb7b Completed 3/3 00:03:00/00:03:00 model=yolox-nano-416  |   camera=camB assignedGPU= detailPending=0 detailPaused=False",
+    "tables":  ""
+}

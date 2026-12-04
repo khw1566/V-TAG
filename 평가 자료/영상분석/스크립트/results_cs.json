@@ -1,0 +1,203 @@
+{
+ "1x1": {
+  "vehicle": {
+   "tp": 1110,
+   "fp": 451,
+   "fn": 4847,
+   "precision": 0.711,
+   "recall": 0.186,
+   "f1": 0.295,
+   "ap50": 0.271
+  },
+  "person": {
+   "tp": 0,
+   "fp": 3,
+   "fn": 7,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "ap50": 0.0
+  },
+  "twowheel": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 68,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "ap50": 0.0
+  },
+  "size_recall": {
+   "L(>=96)": 0.373,
+   "M(32-96)": 0.207,
+   "S(<32px)": 0.0
+  },
+  "vehicle_threshold_sweep": {
+   "0.2": {
+    "precision": 0.571,
+    "recall": 0.251
+   },
+   "0.25": {
+    "precision": 0.64,
+    "recall": 0.219
+   },
+   "0.3": {
+    "precision": 0.711,
+    "recall": 0.186
+   },
+   "0.4": {
+    "precision": 0.826,
+    "recall": 0.131
+   },
+   "0.5": {
+    "precision": 0.953,
+    "recall": 0.086
+   }
+  },
+  "vehicle_class_confusion": {
+   "car->car": 916,
+   "truck->car": 111,
+   "truck->bus": 35,
+   "bus->bus": 20,
+   "truck->truck": 10,
+   "bus->car": 9,
+   "car->bus": 3,
+   "trailer->bus": 2
+  },
+  "ms_per_image_median": 19.5
+ },
+ "2x1": {
+  "vehicle": {
+   "tp": 1961,
+   "fp": 1262,
+   "fn": 3996,
+   "precision": 0.608,
+   "recall": 0.329,
+   "f1": 0.427,
+   "ap50": 0.402
+  },
+  "person": {
+   "tp": 0,
+   "fp": 25,
+   "fn": 7,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "ap50": 0.002
+  },
+  "twowheel": {
+   "tp": 1,
+   "fp": 0,
+   "fn": 67,
+   "precision": 1.0,
+   "recall": 0.015,
+   "f1": 0.029,
+   "ap50": 0.025
+  },
+  "size_recall": {
+   "L(>=96)": 0.407,
+   "M(32-96)": 0.399,
+   "S(<32px)": 0.106
+  },
+  "vehicle_threshold_sweep": {
+   "0.2": {
+    "precision": 0.455,
+    "recall": 0.42
+   },
+   "0.25": {
+    "precision": 0.531,
+    "recall": 0.369
+   },
+   "0.3": {
+    "precision": 0.608,
+    "recall": 0.329
+   },
+   "0.4": {
+    "precision": 0.76,
+    "recall": 0.244
+   },
+   "0.5": {
+    "precision": 0.892,
+    "recall": 0.172
+   }
+  },
+  "vehicle_class_confusion": {
+   "car->car": 1570,
+   "truck->car": 163,
+   "truck->bus": 66,
+   "truck->truck": 61,
+   "bus->bus": 34,
+   "car->truck": 32,
+   "bus->car": 12,
+   "car->bus": 10
+  },
+  "ms_per_image_median": 39.0
+ },
+ "2x2": {
+  "vehicle": {
+   "tp": 2203,
+   "fp": 1252,
+   "fn": 3754,
+   "precision": 0.638,
+   "recall": 0.37,
+   "f1": 0.468,
+   "ap50": 0.447
+  },
+  "person": {
+   "tp": 0,
+   "fp": 24,
+   "fn": 7,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "ap50": 0.001
+  },
+  "twowheel": {
+   "tp": 2,
+   "fp": 1,
+   "fn": 66,
+   "precision": 0.667,
+   "recall": 0.029,
+   "f1": 0.056,
+   "ap50": 0.022
+  },
+  "size_recall": {
+   "L(>=96)": 0.418,
+   "M(32-96)": 0.44,
+   "S(<32px)": 0.167
+  },
+  "vehicle_threshold_sweep": {
+   "0.2": {
+    "precision": 0.465,
+    "recall": 0.478
+   },
+   "0.25": {
+    "precision": 0.556,
+    "recall": 0.422
+   },
+   "0.3": {
+    "precision": 0.638,
+    "recall": 0.37
+   },
+   "0.4": {
+    "precision": 0.796,
+    "recall": 0.284
+   },
+   "0.5": {
+    "precision": 0.891,
+    "recall": 0.202
+   }
+  },
+  "vehicle_class_confusion": {
+   "car->car": 1759,
+   "truck->car": 172,
+   "truck->truck": 84,
+   "truck->bus": 67,
+   "car->truck": 32,
+   "bus->bus": 31,
+   "bus->car": 24,
+   "car->bus": 17
+  },
+  "ms_per_image_median": 70.4
+ }
+}

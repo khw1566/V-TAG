@@ -1,0 +1,14 @@
+﻿{
+    "name":  "hard-full",
+    "exit":  0,
+    "wall_s":  21.6,
+    "video_s":  14,
+    "speed_x":  0.65,
+    "worker_cpu_s":  22,
+    "ffmpeg_cpu_s":  1.9,
+    "avg_cpu_pct_of_machine":  13.8,
+    "peak_worker_mb":  128,
+    "peak_ffmpeg_mb":  36,
+    "status":  "7e4316d6-1574-40f1-a0e8-bf680269c763 Completed 1/1 00:00:14/00:00:14 model=yolox-nano-416  |   camera=hard-full assignedGPU= detailPending=0 detailPaused=False",
+    "tables":  ""
+}

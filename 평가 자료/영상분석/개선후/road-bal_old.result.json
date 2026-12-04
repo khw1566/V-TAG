@@ -1,0 +1,14 @@
+﻿{
+    "name":  "road-bal_old",
+    "exit":  0,
+    "wall_s":  215.3,
+    "video_s":  107,
+    "speed_x":  0.5,
+    "worker_cpu_s":  140.3,
+    "ffmpeg_cpu_s":  139.4,
+    "avg_cpu_pct_of_machine":  16.2,
+    "peak_worker_mb":  232,
+    "peak_ffmpeg_mb":  73,
+    "status":  "3c43c29e-376d-4c59-864f-d8c5f4badf09 Completed 4/4 00:01:47/00:01:47 model=yolox-nano-416  |   camera=road-bal assignedGPU= detailPending=0 detailPaused=False",
+    "tables":  ""
+}

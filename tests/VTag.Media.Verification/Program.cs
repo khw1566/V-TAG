@@ -55,6 +55,26 @@ try
         EqualFrame(pair.First, pair.Second);
     Check((await CollectAsync(source, split, split)).Count == 0, "Empty range");
 
+    foreach (var (from, to, milliseconds) in new (long?, long?, int)[]
+             { (null, null, 250), (5150, 7100, 250), (3000, null, 300), (2050, 4000, 100) })
+    {
+        var sampled = new List<VideoFrame>();
+        await foreach (VideoFrame frame in media.ReadSampledFramesAsync(source, from, to,
+                           TimeSpan.FromMilliseconds(milliseconds), ct))
+            sampled.Add(frame);
+        VideoFrame[] range = frames.Where(f => (from is null || f.Reference.Pts >= from) &&
+            (to is null || f.Reference.Pts < to)).ToArray();
+        long first = range[0].Reference.Pts;
+        var needed = new HashSet<long>();
+        for (long edge = first; edge <= range[^1].Reference.Pts; edge += milliseconds)
+            needed.Add(range.First(f => f.Reference.Pts >= edge).Reference.Pts);
+        var kept = sampled.Select(f => f.Reference.Pts).ToHashSet();
+        Check(sampled.Count < range.Length || milliseconds <= 100, $"Sampling drops frames at {milliseconds} ms");
+        Check(needed.IsSubsetOf(kept) && sampled[0].Reference.Pts == first, $"Sampling keeps every cadence frame from {from}: kept {string.Join(",", kept)} needed {string.Join(",", needed)}");
+        foreach (VideoFrame frame in sampled)
+            EqualFrame(frame, range.Single(f => f.Reference.Pts == frame.Reference.Pts));
+    }
+
     VideoFrame original = frames.First(f => f.Reference.Pts > 5000);
     VideoSnapshot snapshot = await media.CreateSnapshotAsync(source, original.Reference, ct)
         ?? throw new InvalidOperationException("Exact PNG lookup failed.");

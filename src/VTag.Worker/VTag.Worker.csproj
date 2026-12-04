@@ -12,4 +12,9 @@
     <ProjectReference Include="../VTag.Tracking/VTag.Tracking.csproj" />
     <InternalsVisibleTo Include="VTag.Worker.Verification" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Decoded frames are large-object allocations. Without this the faster pipeline let garbage
+         reach 640 MB on 1080p input before a full collection; with it the peak stayed near 200 MB. -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
+  </ItemGroup>
 </Project>

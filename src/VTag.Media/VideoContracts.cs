@@ -89,6 +89,15 @@ public interface IVideoMedia
     IAsyncEnumerable<VideoFrame> ReadFramesAsync(VideoSource source, long? startPts = null,
         long? endPts = null, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Reads frames like <see cref="ReadFramesAsync"/> but may drop frames that a consumer sampling every
+    /// <paramref name="sampleInterval"/> does not need. For every k it keeps the first frame at or after
+    /// first + k * interval, where first is the first returned frame. Frames keep their source PTS.
+    /// </summary>
+    IAsyncEnumerable<VideoFrame> ReadSampledFramesAsync(VideoSource source, long? startPts, long? endPts,
+        TimeSpan sampleInterval, CancellationToken cancellationToken = default) =>
+        ReadFramesAsync(source, startPts, endPts, cancellationToken);
+
     /// <summary>Returns the first frame at or after the requested source PTS, or null at EOF.</summary>
     Task<VideoFrame?> SeekAsync(VideoSource source, long targetPts,
         CancellationToken cancellationToken = default);

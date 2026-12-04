@@ -1,0 +1,14 @@
+﻿{
+    "name":  "hard-bal_new4",
+    "exit":  0,
+    "wall_s":  2.9,
+    "video_s":  14.7,
+    "speed_x":  5.15,
+    "worker_cpu_s":  8.2,
+    "ffmpeg_cpu_s":  0.5,
+    "avg_cpu_pct_of_machine":  37.9,
+    "peak_worker_mb":  152,
+    "peak_ffmpeg_mb":  40,
+    "status":  "eb2a436b-7027-4ddd-9fd1-44b2105cb21e Completed 1/1 00:00:14/00:00:14 model=yolox-nano-416  |   camera=hard-bal assignedGPU= detailPending=0 detailPaused=False",
+    "tables":  ""
+}

@@ -1,0 +1,16 @@
+﻿{
+    "name":  "static-gui",
+    "exit":  null,
+    "wall_s":  87.4,
+    "video_s":  180,
+    "speed_x":  2.06,
+    "worker_cpu_s":  0,
+    "ffmpeg_cpu_s":  110,
+    "avg_cpu_pct_of_machine":  15.7,
+    "peak_worker_mb":  326,
+    "peak_ffmpeg_mb":  134,
+    "status":  "bed861f0-085b-447a-8055-a7c0710355ec Completed 3/3 00:03:00/00:03:00 model=yolox-nano-416  |   camera=camB assignedGPU= detailPending=0 detailPaused=False",
+    "tables":  {
+
+               }
+}

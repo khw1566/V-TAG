@@ -29,7 +29,14 @@ public enum FrameSelection
 }
 
 public sealed record FrameAnalysis(FrameReference Source, TimeSpan Elapsed, FrameSelection Selection,
-    IReadOnlyList<Detection> Detections);
+    IReadOnlyList<Detection> Detections)
+{
+    /// <summary>
+    /// The analyzed pixels for a frame that ran the detector. Valid only until the enumerator advances;
+    /// copy what must outlive that (for example capture crops).
+    /// </summary>
+    public VideoFrame? Frame { get; init; }
+}
 
 /// <summary>Analyzes one continuous, time-ordered input per call.</summary>
 public sealed class FrameAnalyzer
@@ -93,7 +100,7 @@ public sealed class FrameAnalyzer
                 if (motion is null)
                 {
                     if (sample)
-                        yield return Detect(frame, FrameSelection.FullRate, cancellationToken);
+                        yield return Detect(frame, FrameSelection.FullRate, cancellationToken) with { Frame = frame };
                     continue;
                 }
 
@@ -103,11 +110,18 @@ public sealed class FrameAnalyzer
 
                 TimeSpan readyBefore = motion.ReadyBefore(frame.Elapsed);
                 while (pending.TryPeek(out var next) && next.Frame.Elapsed < readyBefore)
-                    yield return Process(pending.Dequeue(), ref lastInference, cancellationToken);
+                {
+                    // Return the pooled pixels only after the consumer has handled the result.
+                    using var owned = pending.Dequeue();
+                    yield return Process(owned, ref lastInference, cancellationToken);
+                }
             }
 
             while (pending.TryDequeue(out var next))
-                yield return Process(next, ref lastInference, cancellationToken);
+            {
+                using var owned = next;
+                yield return Process(owned, ref lastInference, cancellationToken);
+            }
             cancellationToken.ThrowIfCancellationRequested();
         }
         finally
@@ -120,7 +134,6 @@ public sealed class FrameAnalyzer
     private FrameAnalysis Process(PendingFrame sample, ref TimeSpan? lastInference,
         CancellationToken cancellationToken)
     {
-        using var ownedSample = sample;
         cancellationToken.ThrowIfCancellationRequested();
         var frame = sample.Frame;
         FrameSelection selection;
@@ -131,7 +144,7 @@ public sealed class FrameAnalyzer
         else
             return new FrameAnalysis(frame.Source, frame.Elapsed, FrameSelection.Skipped, []);
 
-        var result = Detect(frame, selection, cancellationToken);
+        var result = Detect(frame, selection, cancellationToken) with { Frame = frame };
         lastInference = frame.Elapsed;
         return result;
     }

@@ -22,7 +22,12 @@ public sealed record CpuAnalysisRequest(
     public IReadOnlyList<RecurringExclusion> RecurringExclusions { get; init; } = [];
     public int ModelWidth { get; init; } = 640;
     public int ModelHeight { get; init; } = 640;
+    // With decoding and detection overlapped, 4 threads gained at most 25% on low-resolution input and
+    // nothing on 1080p while using 50% more CPU (2026-12-04 bench), so 2 leaves room for other jobs.
     public int CpuThreads { get; init; } = 2;
+    /// <summary>Tile grid for small, distant objects, e.g. 2 x 2. Each tile costs one model run.</summary>
+    public int TileColumns { get; init; } = 1;
+    public int TileRows { get; init; } = 1;
     public int? GpuAdapterIndex { get; init; }
     public bool UseAnyGpu { get; init; }
     public DetailMode DetailMode { get; init; }
@@ -77,7 +82,7 @@ public static class CpuAnalysisJob
         var yolo = new YoloOptions
         {
             ModelVersion = request.ModelVersion, InputWidth = request.ModelWidth, InputHeight = request.ModelHeight,
-            CpuThreads = request.CpuThreads
+            CpuThreads = request.CpuThreads, TileColumns = request.TileColumns, TileRows = request.TileRows
         };
         var configuration = new CpuAnalysisConfiguration(source, recording, modelPath, modelHash,
             yolo, request.Motion, request.Tracking with { MinimumScore = 0.30 }, request.GpuAdapterIndex);
