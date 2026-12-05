@@ -27,9 +27,10 @@ public partial class MainWindow
         }
 
         var menu = new ContextMenu { PlacementTarget = ProjectButton, Placement = PlacementMode.Bottom };
-        foreach (var (label, create) in new[] { ("새 프로젝트", true), ("프로젝트 열기", false) })
+        foreach (var (label, create, tip) in new[] { ("새 프로젝트", true, "새 영상 목록 파일을 만들고 전환합니다."),
+            ("프로젝트 열기", false, "저장한 영상 목록 파일을 열어 전환합니다.") })
         {
-            var item = new MenuItem { Header = label };
+            var item = new MenuItem { Header = label, ToolTip = tip };
             item.Click += (_, _) => ChooseProject(create);
             menu.Items.Add(item);
         }
@@ -78,7 +79,7 @@ public partial class MainWindow
         }
         catch (Exception error) when (IsProjectError(error) || error is JsonException)
         {
-            MessageBox.Show(this, error.Message, "프로젝트 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, ErrorText.Describe(error), "프로젝트 오류", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -106,7 +107,7 @@ public partial class MainWindow
         }
         catch (Exception error) when (IsProjectError(error))
         {
-            MessageBox.Show(this, error.Message, "등록 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, ErrorText.Describe(error), "등록 오류", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 }

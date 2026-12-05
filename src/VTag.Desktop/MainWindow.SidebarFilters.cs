@@ -14,8 +14,8 @@ public partial class MainWindow
     {
         foreach (var combo in new[] { EventCameraFilter, DetailCameraFilter })
         {
-            combo.Items.Add(new ComboBoxItem { Content = "재생 채널", ToolTip = "재생 화면의 선택 카메라 또는 채널 합계 기준" });
-            combo.Items.Add(new ComboBoxItem { Content = "모든 채널" });
+            combo.Items.Add(new ComboBoxItem { Content = "재생 화면", ToolTip = "재생 화면의 선택 카메라 또는 전체 합계 기준" });
+            combo.Items.Add(new ComboBoxItem { Content = "모든 카메라", ToolTip = "카메라를 가리지 않고 표시" });
             foreach (var camera in playback.Cameras)
                 combo.Items.Add(new ComboBoxItem { Content = $"카메라 {camera.Id:00}", Tag = camera, ToolTip = camera.Name });
             combo.SelectedIndex = 0;

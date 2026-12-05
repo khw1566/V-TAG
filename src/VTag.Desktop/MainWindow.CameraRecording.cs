@@ -158,7 +158,7 @@ public partial class MainWindow
                 || error is Microsoft.ML.OnnxRuntime.OnnxRuntimeException)
             {
                 errors++;
-                lastError = $"{Path.GetFileName(clip.Path)}\n{error.Message}";
+                lastError = $"{Path.GetFileName(clip.Path)}\n{ErrorText.Describe(error)}";
             }
             SetCameraState(stop.IsCancellationRequested ? "저장 중" : errors > 0 ? "녹화 확인" : "녹화 중", Summary());
         }
@@ -172,7 +172,7 @@ public partial class MainWindow
             {
                 MediaException { Error: MediaError.ToolUnavailable } => "FFmpeg를 설치하고 PATH에 등록하세요.",
                 MediaException { Error: MediaError.UnsupportedStream } => error.Message,
-                _ => $"카메라 연결과 Windows 카메라 접근 권한을 확인하세요.\n{error.Message}"
+                _ => $"카메라 연결과 Windows 카메라 접근 권한을 확인하세요.\n\n상세: {error.Message}"
             };
             if (!closeAfterCamera)
                 MessageBox.Show(this, lastError, "녹화 오류", MessageBoxButton.OK, MessageBoxImage.Error);

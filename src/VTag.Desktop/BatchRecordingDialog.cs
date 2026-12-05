@@ -18,7 +18,8 @@ internal sealed class BatchRecordingDialog : InputDialog
     private readonly ObservableCollection<Row> rows;
     private readonly ListBox files = new() { DisplayMemberPath = nameof(Row.Label), MaxHeight = 240 };
     private readonly TextBox start = new() { Padding = new Thickness(5), ToolTip = RecordingDateInput.ToolTip };
-    private readonly CheckBox include = new() { Content = "등록 대상", Margin = new Thickness(0, 0, 0, 7) };
+    private readonly CheckBox include = new() { Content = "등록 대상", Margin = new Thickness(0, 0, 0, 7),
+        ToolTip = "선택한 파일을 등록에 포함합니다." };
     private readonly TextBlock status = new() { Margin = new Thickness(0, 7, 0, 4), TextWrapping = TextWrapping.Wrap };
     private bool updating;
 
@@ -28,6 +29,7 @@ internal sealed class BatchRecordingDialog : InputDialog
         Width = 590;
         rows = new ObservableCollection<Row>(sources.Select(source => new Row(source, RecordingDateInput.SuggestedStart(source), true)));
         files.ItemsSource = rows;
+        files.ToolTip = "등록할 파일 목록. 선택해 촬영 시작을 지정합니다.";
         AddField("등록 영상", files);
         Fields.Children.Add(include);
         AddField("촬영 시작", start);

@@ -32,6 +32,11 @@ internal static class Drawing
             return;
 
         dc.DrawRectangle(Brush(state.ToString()), null, rect);
+        // Light fills fall below 3:1 against the white track, so their edges carry the contrast.
+        if (state is AnalysisState.Static or AnalysisState.Pending or AnalysisState.Excluded or AnalysisState.Missing &&
+            rect.Width >= 2 && rect.Height >= 3)
+            dc.DrawRectangle(null, new Pen(Brush("StateOutline"), 1),
+                new Rect(rect.Left + 0.5, rect.Top + 0.5, rect.Width - 1, rect.Height - 1));
         if (state == AnalysisState.Pending)
             return;
 
@@ -82,6 +87,9 @@ public sealed class TimelineView : FrameworkElement
     private string? hover;
     private double ChartWidth => Math.Max(1, ActualWidth - LabelWidth - RightInset);
     private double LaneHeight => lanes.Count > 4 ? 10 : 18;
+    // Thin 16 camera lanes give the bar most of their height so the state patterns stay readable.
+    private double BarHeight => lanes.Count > 4 ? 7 : 5;
+    private double BarOffset => lanes.Count > 4 ? 8 : 6;
     private double LanesEnd => ProgressTop + lanes.Count * LaneHeight;
     private double MarkerY => LanesEnd + 7;
     private double GraphTop => LanesEnd + 15;
@@ -153,8 +161,7 @@ public sealed class TimelineView : FrameworkElement
 
         if (IsKeyboardFocused)
         {
-            Pen focus = new(Drawing.Brush("Ink"), 1) { DashStyle = DashStyles.Dot };
-            dc.DrawRectangle(null, focus, new Rect(2, 2, ActualWidth - 4, ActualHeight - 4));
+            dc.DrawRectangle(null, new Pen(Drawing.Brush("Ink"), 2), new Rect(1, 1, ActualWidth - 2, ActualHeight - 2));
         }
     }
 
@@ -174,7 +181,7 @@ public sealed class TimelineView : FrameworkElement
             if (!lane.Registered)
             {
                 dc.DrawRectangle(Drawing.Brush("Surface"), null,
-                    new Rect(LabelWidth, top + LaneHeight - 6, ChartWidth, 5));
+                    new Rect(LabelWidth, top + LaneHeight - BarOffset, ChartWidth, BarHeight));
             }
             else
             {
@@ -182,7 +189,7 @@ public sealed class TimelineView : FrameworkElement
                 {
                     double left = X(span.Start);
                     double right = X(span.End);
-                    Drawing.Span(dc, new Rect(left, top + LaneHeight - 6, right - left, 5), span.State);
+                    Drawing.Span(dc, new Rect(left, top + LaneHeight - BarOffset, right - left, BarHeight), span.State);
                 }
             }
             foreach (var mark in Marks(lane, index))
@@ -202,7 +209,7 @@ public sealed class TimelineView : FrameworkElement
 
     private void DrawRuler(DrawingContext dc, double chartBottom, Pen rule)
     {
-        var channelLabel = Drawing.Text(this, "채널", 9, Drawing.Brush("Muted"));
+        var channelLabel = Drawing.Text(this, "카메라", 9, Drawing.Brush("Muted"));
         dc.DrawText(channelLabel, new Point((LabelWidth - channelLabel.Width) / 2, 2));
         double duration = (end - start).TotalSeconds;
         int tickSeconds = new[] { 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200 }

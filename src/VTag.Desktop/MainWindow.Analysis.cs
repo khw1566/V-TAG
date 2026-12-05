@@ -70,7 +70,7 @@ public partial class MainWindow
         {
             Status.Text = "분석 오류";
             if (!windowClosed)
-                MessageBox.Show(this, ex.Message, "분석 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(this, ErrorText.Describe(ex), "분석 오류", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally { AnalysisOpenButton.IsEnabled = true; }
     }
@@ -103,7 +103,7 @@ public partial class MainWindow
             if (snapshot.Error is { } error)
             {
                 Status.Text = "분석 오류";
-                Status.ToolTip = error;
+                Status.ToolTip = ErrorText.Describe(error, "분석 결과를 읽지 못했습니다. 결과 열기에서 DB 연결을 확인하세요.");
             }
             else if (Status.Text == "분석 오류")
             {
@@ -115,7 +115,7 @@ public partial class MainWindow
         catch (Exception ex) when (AnalysisReader.IsReadError(ex))
         {
             Status.Text = "분석 오류";
-            Status.ToolTip = ex.Message;
+            Status.ToolTip = ErrorText.Describe(ex);
         }
         finally
         {
@@ -154,6 +154,8 @@ public partial class MainWindow
         if (preferJobSelection == (RealJobList.SelectedItem as DeviceJobRow)?.Job.Id)
             preferJobSelection = null;
         RealJobEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        RefreshStartGuide();
+        UpdateOverallProgress(rows.Select(row => (row.Job, row.Rate)).ToArray());
         RefreshRealJobButtons();
     }
 
@@ -173,6 +175,7 @@ public partial class MainWindow
             _ => "대기"
         };
         public string Title => $"{Job.Camera}  {State}  P{Job.Priority}";
+        public string VideoName => System.IO.Path.GetFileName(Job.VideoPath);
         public string Device => Job.LatestDevice is { } device
             ? device.AdapterIndex is int index ? $"{device.Provider} [{index}] {device.Name}" : device.Name
             : Job.Assignment;
@@ -180,7 +183,7 @@ public partial class MainWindow
         public string Progress => $"{Percent:0.#}%  {Duration(Job.Completed)}/{Duration(Job.Target)}" +
             (Rate is double rate ? $"  {rate:0.#}×" : "");
         public string Detail => $"{Title}\n배정 {Job.Assignment}\n최근 완료 {Device}\n{Progress}\n상세 남음 {Job.PendingDetails}" +
-            (Job.Reason is null ? "" : $"\n{Job.Reason}");
+            (Job.Reason is null ? "" : $"\n{ErrorText.Describe(Job.Reason)}");
 
         private static string Duration(TimeSpan time) => $"{(long)time.TotalHours}:{time.Minutes:00}:{time.Seconds:00}";
     }
@@ -231,7 +234,7 @@ public partial class MainWindow
         {
             failedDetectionQuery = query;
             Status.Text = "분석 오류";
-            Status.ToolTip = ex.Message;
+            Status.ToolTip = ErrorText.Describe(ex);
         }
         finally
         {

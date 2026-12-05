@@ -42,8 +42,12 @@ public partial class MainWindow
         EventList.ItemsSource = report.Events;
         if (selected is not null)
             EventList.SelectedItem = report.Events.FirstOrDefault(item => selected.SameEvent(item));
-        EventCount.Text = $"{report.Events.Length:N0}건  {MinScore}%  {((ComboBoxItem)ReviewScope.SelectedItem).Content}";
-        EventCount.ToolTip = $"{selectedFilter?.Name ?? "모든 채널"}\n{range.Start:yyyy-MM-dd HH:mm:ss.fff} ~ {range.End:HH:mm:ss.fff}  UTC+09:00";
+        // An empty project has nothing to export yet, so the result actions stay out of the way.
+        ExportActions.Visibility = realProject is { HasAnalysis: false } && report.Events.Length == 0
+            ? Visibility.Collapsed : Visibility.Visible;
+        EventCount.Text = $"{report.Events.Length:N0}건 · 점수 {MinScore}% 이상 · {((ComboBoxItem)ReviewScope.SelectedItem).Content}";
+        EventCount.ToolTip = $"{selectedFilter?.Name ?? "모든 카메라"}\n{range.Start:yyyy-MM-dd HH:mm} ~ {range.End:HH:mm}  UTC+09:00\n" +
+            "최소 점수는 설정 탭, 검토 범위는 필터에서 바꿉니다.";
         EventCsvButton.IsEnabled = report.Events.Length > 0;
         bool hasRecording = cameras.Values.SelectMany(spans => spans).Any(span => span.State != AnalysisState.Missing &&
             span.Start < range.End && range.Start < span.End);
@@ -93,7 +97,7 @@ public partial class MainWindow
         {
             project.ReviewEvent(key, state);
             RefreshReport();
-            Status.Text = "검토 저장";
+            Status.Text = "검토 저장됨";
         });
     }
 
@@ -119,7 +123,7 @@ public partial class MainWindow
                     item => realProject is { } project
                         ? (project.RecordedTime(item.Source), project.GetVideo(item.Source)?.Source.Path ?? "")
                         : (playback.OriginalTime(item.Source), "")));
-            Status.Text = "CSV 저장";
+            Status.Text = "CSV 저장됨";
         });
     }
 }

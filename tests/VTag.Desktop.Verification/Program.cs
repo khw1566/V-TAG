@@ -26,6 +26,9 @@ internal static class Program
     {
         string root = Path.Combine(Path.GetTempPath(), $"vtag-h-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
+        // App.xaml opens a start window once the dispatcher runs. Point it at an empty temporary catalog so the
+        // checks never open the user's own recordings.
+        Environment.SetEnvironmentVariable("VTAG_RECORDING_CATALOG", Path.Combine(root, "startup", "recordings.json"));
         try
         {
             EventReportChecks.Verify(root);
@@ -103,12 +106,24 @@ internal static class Program
             Wait(() => tracks.IsVisible && scroll.ViewportHeight > 0 && tracks.ActualHeight > scroll.ViewportHeight,
                 $"The narrow feed renders inside a scrollable viewport (visible {tracks.IsVisible}, tracks {tracks.ActualHeight}, viewport {scroll.ViewportHeight}, scroll {scroll.ActualHeight}, panel {panel.ActualHeight}, rows {string.Join(",", panel.RowDefinitions.Select(row => row.ActualHeight))})");
             var fold = (Button)screen.FindName("SidebarToggle");
+            var sidebar = (Border)screen.FindName("SidebarPanel");
+            Check(sidebar.Visibility == Visibility.Collapsed && fold.IsVisible,
+                "A window narrower than the fold width starts with the sidebar folded and the toggle visible");
             fold.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            Check(((Border)screen.FindName("SidebarPanel")).Visibility == Visibility.Collapsed, "Feed sidebar collapses");
+            Check(sidebar.Visibility == Visibility.Visible, "The user can open the folded sidebar");
+            fold.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Check(sidebar.Visibility == Visibility.Collapsed, "Feed sidebar collapses");
             toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            Check(!tracks.IsVisible && ((Border)screen.FindName("SidebarPanel")).IsVisible &&
+            Check(!tracks.IsVisible && sidebar.Visibility == Visibility.Collapsed &&
                 ((Slider)screen.FindName("FeedPosition")).Value == playhead,
-                "Returning to video preserves the shared playhead and restores the sidebar");
+                "Returning to video preserves the shared playhead and the user's folded sidebar");
+            screen.Width = MainWindow.SidebarAutoFoldWidth + 100;
+            screen.UpdateLayout();
+            fold.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Check(sidebar.IsVisible, "The sidebar reopens in a wide window");
+            screen.Width = 740;
+            screen.UpdateLayout();
+            Check(sidebar.Visibility == Visibility.Collapsed, "Narrowing the window folds the sidebar again");
         }
         finally
         {
@@ -133,11 +148,14 @@ internal static class Program
     {
         var start = new DateTimeOffset(2026, 12, 2, 11, 0, 0, RecordingProject.Offset);
         var project = new RecordingProject(Path.Combine(root, "queue-batch.vtag.json"));
-        var camera = project.Cameras[0];
+        var camera = project.Cameras[1];
+        var other = project.Cameras[3];
         project.RegisterBatch([new RegisteredVideo(camera.Id, first, start),
-            new RegisteredVideo(camera.Id, second with { MediaId = CpuAnalysisInput.GetMediaId(second) }, start.AddMinutes(2))]);
-        project.SaveFeatures(camera, [new AnalysisFeature("합성 계수선", FeatureKind.Line,
+            new RegisteredVideo(other.Id, second with { MediaId = CpuAnalysisInput.GetMediaId(second) }, start.AddDays(2))]);
+        project.SaveFeatures(camera, [new AnalysisFeature("첫 계수선", FeatureKind.Line,
             [new ImagePoint(.5, 0), new ImagePoint(.5, 1)], null)]);
+        project.SaveFeatures(other, [new AnalysisFeature("둘째 계수선", FeatureKind.Line,
+            [new ImagePoint(.6, 0), new ImagePoint(.6, 1)], null)]);
         var screen = new MainWindow(project, project, project) { Width = 740, Height = 620, ShowInTaskbar = false };
         screen.Show();
         Exception? failure = null;
@@ -150,12 +168,22 @@ internal static class Program
             timer.Stop();
             try
             {
-                var execution = Descendants(dialog).OfType<ComboBox>().Single(control =>
-                    AutomationProperties.GetAutomationId(control) == "AnalysisExecution");
-                execution.SelectedIndex = 1;
-                Check(dialog.Selections.Length == 2, "The default range includes both registered videos");
-                Descendants(dialog).OfType<Button>().Single(button => button.IsDefault)
-                    .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                var fields = Descendants(dialog).OfType<FrameworkElement>().ToArray();
+                T Control<T>(string id) where T : FrameworkElement =>
+                    fields.OfType<T>().Single(field => AutomationProperties.GetAutomationId(field) == id);
+                var scope = Control<ComboBox>("AnalysisTarget");
+                var files = Control<ListBox>("AnalysisFiles");
+                var rows = files.Items.Cast<object>().Select(row => (string)row.GetType().GetProperty("Label")!.GetValue(row)!).ToArray();
+                Check(rows.Length == 2 && rows[0].Contains("CAM 02") && rows[1].Contains("CAM 04") &&
+                    dialog.Selections.Select(item => item.Video.CameraId).SequenceEqual([2, 4]),
+                    "Default batch includes both CAMs and shows each registration number even across recording dates");
+                scope.SelectedIndex = 2;
+                Check(dialog.Selections.Single().Video.CameraId == other.Id, "A file can be selected by its CAM");
+                scope.SelectedIndex = 0;
+                Control<TextBox>("AnalysisModel").Text = Path.Combine(AppContext.BaseDirectory, "cpu-crossing.onnx");
+                Control<TextBox>("AnalysisInputSize").Text = "32x32";
+                Check(dialog.Selections.All(item => item.StartNow), "Batch analysis defaults to starting the worker");
+                fields.OfType<Button>().Single(button => button.IsDefault).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             }
             catch (Exception error)
             {
@@ -165,18 +193,26 @@ internal static class Program
         };
         try
         {
+            var batch = (Button)screen.FindName("BatchAnalysisButton");
+            Check(batch.IsEnabled && !((Button)screen.FindName("AnalysisButton")).IsEnabled,
+                "Batch analysis is available from a camera without registered files");
             timer.Start();
-            ((Button)screen.FindName("AnalysisButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            batch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             if (failure is not null)
                 throw failure;
-            Wait(() => new RecordingProject(project.CatalogPath).VideosFor(camera)
-                .All(video => new RecordingProject(project.CatalogPath).AnalysisFor(video) is not null),
-                "Both videos were attached from the same batch submission", TimeSpan.FromSeconds(20));
+            Wait(() =>
+            {
+                var current = new RecordingProject(project.CatalogPath);
+                return current.VideosFor().All(video => current.AnalysisFor(video) is not null);
+            }, "Both cameras were attached from the same batch submission", TimeSpan.FromSeconds(20));
             var store = ProjectStore.OpenReadOnly(project.DefaultAnalysisDatabase);
-            Check(store.GetJobs().Count == 2 && store.GetJobs().All(job => job.State == VTag.Storage.JobState.Queued) &&
-                new AnalysisReader().ListRuns(project.DefaultAnalysisDatabase).All(run => run.Input.CountingLines.Single() == "합성 계수선"),
-                "One file-level job was queued per video and both received the camera counting line");
-            Console.WriteLine("PASS real GUI batch queue and per-file tracking options.");
+            Wait(() => store.GetJobs().Count(job => job.State == VTag.Storage.JobState.Completed) == 2,
+                "The real worker completed both cameras", TimeSpan.FromSeconds(40));
+            var runs = new AnalysisReader().ListRuns(project.DefaultAnalysisDatabase);
+            var lines = runs.ToDictionary(run => run.Job.Options.CameraId, run => run.Input.CountingLines.Single());
+            Check(lines["2"] == "첫 계수선" && lines["4"] == "둘째 계수선",
+                "Each file-level job received the counting line for its registered camera");
+            Console.WriteLine("PASS cross-day all-CAM batch execution, labels, and per-camera tracking options.");
         }
         finally
         {
@@ -322,6 +358,10 @@ internal static class Program
         };
         window.Show();
         window.Activate();
+        window.UpdateLayout();
+        // The 740px window folds the sidebar; open it as a user would to check the side panels.
+        if (((Border)window.FindName("SidebarPanel")).Visibility != Visibility.Visible)
+            ((Button)window.FindName("SidebarToggle")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         VerifyTimelinePan();
         Console.WriteLine("PASS timeline panning and zooming.");
         var devicePanel = (TabItem)window.FindName("JobsTab");
@@ -359,6 +399,10 @@ internal static class Program
         Check(tiles.Children.Count == 16 && AutomationProperties.GetItemStatus(timeline).Split(',').Length == 16,
             "The 16-tile timeline includes all visible cameras");
         Console.WriteLine("PASS single and 16-channel timeline scope.");
+        CheckTooltips(window, "Main window");
+        foreach (var tile in tiles.Children.OfType<CameraTile>().Take(1))
+            CheckTooltips(tile.ContextMenu, "Tile menu");
+        VerifyFeedControls();
         var preview = (CameraTile)tiles.Children[1];
         var gridPrimary = (CameraTile)tiles.Children[0];
         Wait(() => preview.CurrentReference is not null && gridPrimary.CurrentReference is not null,
@@ -693,7 +737,21 @@ internal static class Program
 
                 var clear = (Button)screen.FindName("ClearRealHistory");
                 Wait(() => clear.IsEnabled, "A completed job is eligible for bulk removal");
-                clear.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                bool confirmed = false;
+                EventHandler acceptClear = (_, _) =>
+                {
+                    if (app.Windows.OfType<ConfirmDialog>().SingleOrDefault() is { IsLoaded: true } confirmDialog)
+                    {
+                        dialogTimer.Stop();
+                        confirmed = true;
+                        confirmDialog.DialogResult = true;
+                    }
+                };
+                dialogTimer.Tick += acceptClear;
+                dialogTimer.Start();
+                try { clear.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); }
+                finally { dialogTimer.Stop(); dialogTimer.Tick -= acceptClear; }
+                Check(confirmed, "Bulk history removal asks for confirmation first");
                 var reader = new AnalysisReader();
                 var reloaded = new RecordingProject(controlsCatalog);
                 var snapshot = reader.Read(afterMidnight, reloaded.AnalysisRequests(afterMidnight));
@@ -729,6 +787,43 @@ internal static class Program
             finally { screen.Close(); }
         }
 
+        void VerifyFeedControls()
+        {
+            Click("FeedToggle");
+            window.UpdateLayout();
+            var feed = (FrameworkElement)window.FindName("FeedTracks");
+            var closer = (Button)window.FindName("FeedZoomIn");
+            var wider = (Button)window.FindName("FeedZoomOut");
+            Wait(() => feed.ActualHeight > 0, "The feed lays out");
+            double initial = feed.ActualHeight;
+            Click("FeedZoomIn");
+            window.UpdateLayout();
+            Check(feed.ActualHeight > initial * 1.4, "The zoom in button stretches the feed");
+            Click("FeedZoomOut");
+            window.UpdateLayout();
+            Check(Math.Abs(feed.ActualHeight - initial) < 40, "The zoom out button restores the scale");
+            for (int step = 0; step < 20 && wider.IsEnabled; step++)
+                Click("FeedZoomOut");
+            Check(!wider.IsEnabled && closer.IsEnabled, "Zooming stops at the widest scale");
+            Click("FeedFit");
+            var label = (TextBlock)window.FindName("FeedDayLabel");
+            var previous = (Button)window.FindName("FeedPreviousDay");
+            var next = (Button)window.FindName("FeedNextDay");
+            Check(previous.IsEnabled == ((Button)window.FindName("PreviousDay")).IsEnabled &&
+                next.IsEnabled == ((Button)window.FindName("NextDay")).IsEnabled && (previous.IsEnabled || next.IsEnabled),
+                "Feed day buttons follow the recorded days");
+            var (go, back) = previous.IsEnabled ? ("FeedPreviousDay", "FeedNextDay") : ("FeedNextDay", "FeedPreviousDay");
+            string shown = label.Text;
+            Click(go);
+            Check(label.Text != shown && ((TextBlock)window.FindName("DayLabel")).Text == label.Text,
+                "The feed steps to another recorded day");
+            Click(back);
+            Check(label.Text == shown, "The feed steps back");
+            Click("FeedToggle");
+            window.UpdateLayout();
+            Console.WriteLine("PASS tooltips, feed zoom buttons and feed day stepping.");
+        }
+
         void VerifyTimelinePan()
         {
             var startLabel = (TextBlock)window.FindName("TimelineStart");
@@ -740,7 +835,8 @@ internal static class Program
             string initialTime = clock.Text;
 
             DateTime Read(TextBlock label) =>
-                DateTime.ParseExact(label.Text, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+                DateTime.ParseExact(label.Text, ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm"], CultureInfo.InvariantCulture,
+                    DateTimeStyles.None);
             void Pan(RepeatButton arrow) => arrow.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             void Zoom(int delta) => timeline.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, delta)
             {
@@ -805,9 +901,17 @@ internal static class Program
                     Field<TextBox>("AnalysisStart").Text = RecordingDateInput.Format(start.AddSeconds(10));
                     Field<TextBox>("AnalysisEnd").Text = RecordingDateInput.Format(afterStart.AddSeconds(55));
                     Field<TextBox>("AnalysisExclusions").Text = "23:59-00:00";
-                    Field<TextBox>("AnalysisModel").Text = request.ModelPath;
-                    Field<TextBox>("AnalysisInputSize").Text = "32x32";
-                    Field<TextBox>("AnalysisPriority").Text = "7";
+                    CheckTooltips(dialog, "Analysis dialog");
+                    Check(!Field<Expander>("AnalysisAdvanced").IsExpanded, "Advanced analysis settings start folded");
+                    var broken = Path.Combine(root, "broken.onnx");
+                    File.WriteAllText(broken, "not a model");
+                    Check(!dialog.UseModel(broken) && Field<TextBox>("AnalysisModel").Text == "YOLOX-Nano" &&
+                        Field<TextBlock>("AnalysisModelNote").Visibility == Visibility.Visible,
+                        "An unusable model file is explained and the current model is kept");
+                    Check(dialog.UseModel(request.ModelPath) &&
+                        Field<TextBox>("AnalysisInputSize") is { Text: "32x32", IsReadOnly: true },
+                        "A model with a fixed input fills in its size");
+                    Field<ComboBox>("AnalysisPriority").SelectedIndex = 2;
                     Field<ComboBox>("AnalysisDetailMode").SelectedIndex = 1;
                     Field<ComboBox>("AnalysisExecution").SelectedIndex = 1;
                     var save = fields.OfType<Button>().Single(item => item.IsDefault);
@@ -839,7 +943,7 @@ internal static class Program
 
             Wait(() => store.GetJobs().Count == 2, "The GUI adds a real job to the same database as the CLI");
             var queued = store.GetJobs().Single(item => item.JobId != job.JobId);
-            Check(queued is { Priority: 7, State: VTag.Storage.JobState.Queued, Options.DetailMode: DetailMode.Immediate } &&
+            Check(queued is { Priority: 5, State: VTag.Storage.JobState.Queued, Options.DetailMode: DetailMode.Immediate } &&
                 queued.TargetDuration == TimeSpan.FromSeconds(55) &&
                 queued.Options.ExcludedRanges.Sum(item => item.Duration.TotalSeconds) == 25,
                 "GUI options persist the corrected period, recurring exclusion, priority and detail mode");
@@ -848,7 +952,7 @@ internal static class Program
             var toggle = (Button)window.FindName("RealJobToggle");
             Wait(() => queue.Items.Count == 2 && run.IsEnabled, "The queue retains previous jobs and selects the new job");
             Click("RealPriorityUp");
-            Wait(() => store.GetJobs().Single(item => item.JobId == queued.JobId).Priority == 8, "Priority changes in the database");
+            Wait(() => store.GetJobs().Single(item => item.JobId == queued.JobId).Priority == 6, "Priority changes in the database");
             Click("RealJobToggle");
             Wait(() => store.GetJobs().Single(item => item.JobId == queued.JobId) is
                 { State: VTag.Storage.JobState.Paused, DetailPaused: true } && Equals(toggle.Content, "재개"),
@@ -944,6 +1048,13 @@ internal static class Program
             Click("DetailConfirm");
             Wait(() => store.GetDetails(match.Candidate.JobId, [match.Candidate.TrackId])[match.Candidate.TrackId]
                 .Review?.Confirmed == true, "Detail confirmation persists");
+            var revert = (Button)window.FindName("DetailRevert");
+            Wait(() => revert.Visibility == Visibility.Visible, "A reviewed detail offers the way back to automatic");
+            Click("DetailRevert");
+            Wait(() => store.GetDetails(match.Candidate.JobId, [match.Candidate.TrackId])[match.Candidate.TrackId]
+                .Review?.Confirmed != true && revert.Visibility == Visibility.Collapsed,
+                "Reverting removes the confirmation");
+            Wait(() => detailList.SelectedItem is DetailCard, "The reverted detail stays selected");
             var exact = match.Detail.Capture!.Frame;
             var target = new FrameReference(exact.Stream.MediaId, exact.Stream.StreamIndex, exact.Pts,
                 new(exact.Numerator, exact.Denominator));
@@ -1177,6 +1288,22 @@ internal static class Program
         string error = process.StandardError.ReadToEnd();
         process.WaitForExit();
         Check(process.ExitCode == 0, error);
+    }
+
+    private static void CheckTooltips(DependencyObject root, string where)
+    {
+        var missing = new List<string>();
+        Visit(root);
+        Check(missing.Count == 0, $"{where} controls without a tooltip: {string.Join(", ", missing)}");
+
+        void Visit(DependencyObject node)
+        {
+            if (node is ButtonBase or ComboBox or ComboBoxItem or TextBox or Slider or MenuItem &&
+                node is FrameworkElement { ToolTip: null } element && node is not MenuItem { Header: FrameworkElement })
+                missing.Add($"{element.GetType().Name} {element.Name} {(element as ContentControl)?.Content}");
+            foreach (var child in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>())
+                Visit(child);
+        }
     }
 
     private static void Wait(Func<bool> condition, string reason, TimeSpan? timeout = null)

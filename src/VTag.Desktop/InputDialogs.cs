@@ -28,10 +28,12 @@ internal abstract class InputDialog : Window
             Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(18, 0, 18, 16)
         };
-        confirm = new Button { Content = confirmLabel, IsDefault = true, MinWidth = 62, Margin = new Thickness(0, 0, 6, 0) };
+        confirm = new Button { Content = confirmLabel, IsDefault = true, MinWidth = 62, Margin = new Thickness(0, 0, 6, 0),
+            ToolTip = "입력한 내용을 적용합니다. (Enter)" };
         confirm.Click += (_, _) => DialogResult = true;
         actions.Children.Add(confirm);
-        actions.Children.Add(new Button { Content = "취소", IsCancel = true, MinWidth = 62 });
+        actions.Children.Add(new Button { Content = "취소", IsCancel = true, MinWidth = 62,
+            ToolTip = "적용하지 않고 닫습니다. (Esc)" });
         DockPanel.SetDock(actions, Dock.Bottom);
         panel.Children.Add(actions);
         panel.Children.Add(maxFieldsHeight is double limit ? new ScrollViewer
@@ -39,6 +41,16 @@ internal abstract class InputDialog : Window
             Content = Fields, MaxHeight = limit, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         } : Fields);
         Content = panel;
+        // A field's explanation also applies to its caption.
+        Loaded += (_, _) => ExplainCaptions(Fields);
+    }
+
+    private static void ExplainCaptions(DependencyObject root)
+    {
+        if (root is Label { Target: FrameworkElement { ToolTip: string tip }, ToolTip: null } caption)
+            caption.ToolTip = tip;
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+            ExplainCaptions(child);
     }
 
     protected void AllowSave(bool allowed) => confirm.IsEnabled = allowed;
@@ -58,11 +70,11 @@ internal abstract class InputDialog : Window
 
 internal sealed class TagDialog : InputDialog
 {
-    private readonly TextBox name = new() { Padding = new Thickness(5) };
+    private readonly TextBox name = new() { Padding = new Thickness(5), ToolTip = "이벤트 목록과 시간축에 표시할 이름" };
     private readonly TextBox note = new()
     {
         Padding = new Thickness(5), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
-        Height = 72, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        Height = 72, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, ToolTip = "태그와 함께 저장할 설명. 비워 둘 수 있습니다."
     };
 
     public TagDialog() : base("태그 저장")
@@ -106,6 +118,7 @@ internal sealed class DetailReviewDialog : InputDialog
         var choices = new[] { new Choice<T>(auto, null) }.Concat(Enum.GetValues<T>()
             .Select(item => new Choice<T>(label(item), item))).ToArray();
         return new ComboBox { ItemsSource = choices, DisplayMemberPath = "Label",
+            ItemContainerStyle = Tips.FromBinding("Label"),
             SelectedItem = choices.Single(item => Nullable.Equals(item.Value, selected)),
             ToolTip = "자동을 선택하면 저장된 자동 판정을 적용합니다." };
     }
@@ -167,7 +180,8 @@ internal sealed class RemoveVideoDialog : InputDialog
         {
             ItemsSource = choices, DisplayMemberPath = nameof(Choice.Label),
             SelectedItem = choices.FirstOrDefault(choice => choice.Video.Source == current) ?? choices[0],
-            HorizontalContentAlignment = HorizontalAlignment.Stretch
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            ItemContainerStyle = Tips.FromBinding("Video.Source.Path")
         };
         videos.SelectionChanged += (_, _) => videos.ToolTip = Video.Source.Path;
         videos.ToolTip = Video.Source.Path;
@@ -181,6 +195,18 @@ internal sealed class RemoveVideoDialog : InputDialog
     }
 
     internal RegisteredVideo Video => ((Choice)videos.SelectedItem).Video;
+}
+
+/// <summary>Asks before an action that cannot be undone from the screen.</summary>
+internal sealed class ConfirmDialog : InputDialog
+{
+    internal ConfirmDialog(string title, string message, string confirmLabel) : base(title, confirmLabel: confirmLabel)
+    {
+        Width = 380;
+        var text = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap };
+        AutomationProperties.SetName(text, message);
+        Fields.Children.Add(text);
+    }
 }
 
 internal static class RecordingDateInput
@@ -264,7 +290,8 @@ internal sealed class EventRangeDialog : InputDialog
 
 internal sealed class ClockDialog : InputDialog
 {
-    private readonly ComboBox scope = new() { ItemsSource = new[] { "카메라", "파일", "기간" }, SelectedIndex = 0 };
+    private readonly ComboBox scope = Tips.Options(0, ("카메라", "이 카메라의 모든 영상에 적용"), ("파일", "대상 영상 파일에만 적용"),
+        ("기간", "지정한 기록 시각 범위에만 적용"));
     private readonly TextBox seconds = new() { Padding = new Thickness(5),
         ToolTip = "프로젝트 시각 = 기록된 시각 + 보정값. 영상이 기준보다 7초 늦으면 -7을 입력하세요." };
     private readonly TextBox start = new() { Padding = new Thickness(5), ToolTip = RecordingDateInput.ToolTip };
@@ -288,6 +315,7 @@ internal sealed class ClockDialog : InputDialog
         if (referenceTime is { } comparisonTime)
             AddPreview(comparison, reference!, "기준", comparisonTime);
         Fields.Children.Add(comparison);
+        scope.ToolTip = "보정값을 적용할 범위";
         AddField("적용 범위", scope);
         startLabel = AddField("시작 시각", start);
         endLabel = AddField("종료 시각", end);
@@ -359,7 +387,8 @@ internal sealed class AnalysisRunDialog : InputDialog
     internal AnalysisRunDialog(StoredAnalysis[] items) : base("결과 열기")
     {
         Width = 480;
-        runs = new ComboBox { ItemsSource = items, DisplayMemberPath = nameof(StoredAnalysis.Display) };
+        runs = new ComboBox { ItemsSource = items, DisplayMemberPath = nameof(StoredAnalysis.Display),
+            ItemContainerStyle = Tips.FromBinding(nameof(StoredAnalysis.Detail)), ToolTip = "연결할 저장된 분석 실행" };
         var details = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
         AddField("분석 실행", runs);
         Fields.Children.Add(details);

@@ -41,6 +41,10 @@ dotnet run --no-build --project src/VTag.Worker -- status project.db
 
 기본 처리 구간은 60초다. 필요에 따라 `segmentDuration`을 30~120초 사이의 TimeSpan 문자열로 지정한다. `modelWidth`와 `modelHeight`는 기본 640이며 모델 입력 크기에 맞춘다. 계수선과 관심 구역은 원본 픽셀 좌표를 사용한다. 워커에 직접 연결할 때는 `CpuAnalysisJob.CreateAsync`로 대기열 항목을 만들고 `CpuSegmentAnalyzer`를 `AnalysisWorker`에 전달한다.
 
+`cpuThreads`는 추론 스레드 수로 기본 2다. 작은 원거리 차량이 많은 고정 카메라는 `"tileColumns": 2, "tileRows": 2`로 2×2 타일 분석을 켠다. 재현율이 약 2배가 되지만 추론이 4배다.
+
+분석 중 디코딩은 모션 검사와 추론 간격의 최대공약수(균형 모드 125ms)에 맞춰 필요한 프레임만 FFmpeg에서 넘겨받는다. 디코딩은 별도 스레드에서 미리 읽어 추론과 겹친다. 캡처는 분석한 프레임이 메모리에 있을 때 잘라 두고 구간 끝에 병렬로 PNG를 만든다. 이전 구간의 추적 상태에서 이어진 관측처럼 이번 구간에 없는 프레임만 원본을 다시 탐색한다.
+
 캡처는 `project.db.captures`에 저장한다. 작업 DB에 영상의 위치와 등록 당시 크기·수정 시각, 모델 위치와 SHA-256, 추론·추적 설정을 보관한다. 재개 시 원본과 모델을 등록한 경로에서 읽을 수 있어야 한다.
 
 ## Intel 내장 GPU

@@ -151,14 +151,38 @@ internal sealed class CameraTile : Decorator
     {
         if (showingImport)
         {
-            bool fits = size.Width >= 88 && size.Height >= 68;
-            resetButton.Visibility = fits ? Visibility.Visible : Visibility.Hidden;
-            resetButton.Arrange(new Rect(Math.Max(0, (size.Width - 88) / 2), Math.Max(0, size.Height / 2 - 14), 88, 28));
+            // Small tiles keep the action as an icon instead of losing it.
+            double width = size.Width >= 88 && size.Height >= 68 ? 88 : ResetWidth;
+            resetButton.Visibility = size.Width >= ResetWidth && size.Height >= 28 ? Visibility.Visible : Visibility.Hidden;
+            resetButton.Arrange(new Rect(Math.Max(0, (size.Width - width) / 2), Math.Max(0, size.Height / 2 - 14), width, 28));
             return size;
         }
         resetButton.Arrange(new Rect(Math.Max(0, size.Width - ResetWidth - ResetMargin),
             Math.Max(0, size.Height - ResetHeight - ResetMargin - 7), ResetWidth, ResetHeight));
         return size;
+    }
+
+    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
+    {
+        base.OnRenderSizeChanged(sizeInfo);
+        if (showingImport)
+            ApplyImportShape();
+    }
+
+    private void ApplyImportShape()
+    {
+        bool compact = ActualWidth > 0 && (ActualWidth < 92 || ActualHeight < 72);
+        if (compact == (resetButton.Content is System.Windows.Shapes.Path) && resetButton.Content is not null &&
+            (compact || resetButton.Content is string))
+            return;
+        resetButton.Content = compact ? new System.Windows.Shapes.Path
+        {
+            Style = (Style)FindResource("Icon"), Data = (Geometry)FindResource("ImportVideoIcon")
+        } : "영상 등록";
+        resetButton.Style = (Style)FindResource(compact ? "IconButton" : typeof(Button));
+        resetButton.Width = compact ? ResetWidth : 88;
+        resetButton.Height = resetButton.MinHeight = 28;
+        AutomationProperties.SetName(resetButton, "영상 등록");
     }
 
     private void UpdateTileButton()
@@ -172,8 +196,10 @@ internal sealed class CameraTile : Decorator
         resetButton.Width = import ? 88 : ResetWidth;
         resetButton.Height = resetButton.MinHeight = import ? 28 : ResetHeight;
         resetButton.Visibility = import || IsZoomed ? Visibility.Visible : Visibility.Collapsed;
-        resetButton.ToolTip = import ? $"{Camera.Name}에 녹화 파일을 등록합니다." : $"{ResetAction} · 클릭, 더블클릭 또는 Esc로 원래 화면 복귀";
+        resetButton.ToolTip = import ? $"영상 등록 · {Camera.Name}에 녹화 파일을 등록합니다." : $"{ResetAction} · 클릭, 더블클릭 또는 Esc로 원래 화면 복귀";
         AutomationProperties.SetName(resetButton, import ? "영상 등록" : ResetAction);
+        if (import)
+            ApplyImportShape();
         InvalidateMeasure();
     }
 
@@ -319,7 +345,7 @@ internal sealed class CameraTile : Decorator
                     Drawing.Span(dc, new Rect(left, ActualHeight - 7, right - left, 7), span.State);
                 }
             }
-            if (position >= rangeStart && position < rangeEnd)
+            if (recordingLane is not { Registered: false } && position >= rangeStart && position < rangeEnd)
             {
                 double x = X(position);
                 dc.DrawLine(new Pen(Drawing.Brush("Ink"), 1), new Point(x, ActualHeight - 8), new Point(x, ActualHeight));
@@ -328,11 +354,16 @@ internal sealed class CameraTile : Decorator
         foreach (var mark in Marks())
             mark.Draw(dc);
 
-        Pen border = new(Drawing.Brush(IsSelected || IsKeyboardFocused ? "Ink" : "Line"),
-            IsSelected || IsKeyboardFocused ? 2 : 1);
         if (IsKeyboardFocused)
-            border.DashStyle = DashStyles.Dash;
-        dc.DrawRectangle(null, border, new Rect(1, 1, ActualWidth - 2, ActualHeight - 2));
+        {
+            dc.DrawRectangle(null, new Pen(Drawing.Brush("Ink"), 3), new Rect(1.5, 1.5, ActualWidth - 3, ActualHeight - 3));
+            dc.DrawRectangle(null, new Pen(Drawing.Brush("Paper"), 2), new Rect(4, 4, ActualWidth - 8, ActualHeight - 8));
+        }
+        else
+        {
+            dc.DrawRectangle(null, new Pen(Drawing.Brush(IsSelected ? "Ink" : "Line"), IsSelected ? 2 : 1),
+                new Rect(1, 1, ActualWidth - 2, ActualHeight - 2));
+        }
 
         if (dragStart is Point point)
         {

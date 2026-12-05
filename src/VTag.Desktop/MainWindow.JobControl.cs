@@ -18,15 +18,23 @@ public partial class MainWindow
     private readonly HashSet<string> activeBasicWorkers = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> requestedBasicWorkers = new(StringComparer.OrdinalIgnoreCase);
 
-    private async Task OpenAnalysisJobAsync()
+    private async void StartBatchAnalysis(object sender, RoutedEventArgs e) => await OpenAnalysisJobAsync(allCameras: true);
+
+    private async Task OpenAnalysisJobAsync(bool allCameras = false)
     {
         if (realProject is not { } project || submittingJob)
             return;
-        var videos = project.VideosFor(selectedCamera);
+        var videos = project.VideosFor(allCameras ? null : selectedCamera);
         if (videos.Length == 0)
             return;
         SetPlaying(false);
-        var dialog = new AnalysisJobDialog(videos, viewStart, viewEnd, project.PlanBatch)
+        var range = allCameras ? project.Range : null;
+        var end = range?.End ?? viewEnd;
+        long remainder = end.Ticks % TimeSpan.TicksPerMillisecond;
+        if (range is not null && remainder != 0)
+            end = end.AddTicks(TimeSpan.TicksPerMillisecond - remainder);
+        var dialog = new AnalysisJobDialog(videos, range?.Start ?? viewStart, end, project.PlanBatch,
+            allCameras ? null : selectedCamera.Id)
         {
             Owner = this
         };
@@ -34,7 +42,7 @@ public partial class MainWindow
             return;
 
         submittingJob = true;
-        AnalysisButton.IsEnabled = false;
+        AnalysisButton.IsEnabled = BatchAnalysisButton.IsEnabled = false;
         try
         {
             var databases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -56,7 +64,7 @@ public partial class MainWindow
                 catch (Exception error) when (AnalysisReader.IsReadError(error) || error is Microsoft.ML.OnnxRuntime.OnnxRuntimeException
                     or InvalidDataException or OverflowException)
                 {
-                    failures.Add($"{Path.GetFileName(selection.Video.Source.Path)}: {error.Message}");
+                    failures.Add($"{AnalysisJobDialog.CameraLabel(selection.Video.CameraId)} · {Path.GetFileName(selection.Video.Source.Path)}: {ErrorText.Summary(error)}");
                 }
             }
             foreach (var database in databases)
@@ -66,7 +74,7 @@ public partial class MainWindow
                 if (failures.Count > 0)
                     ShowJobError(new InvalidOperationException($"{added:N0}건 등록, {failures.Count:N0}건 실패\n{string.Join("\n", failures)}"));
                 else
-                    Status.Text = $"{added:N0}건 등록";
+                    Status.Text = $"작업 {added:N0}건 등록";
             }
         }
         finally
@@ -126,7 +134,7 @@ public partial class MainWindow
                 RestoreFeedSidebar();
                 preferJobSelection = job.JobId;
                 JobsTab.IsSelected = true;
-                Status.Text = "작업 등록";
+                Status.Text = "작업 1건 등록";
             }
             Detections.IsEnabled = Score.IsEnabled = true;
             RequestAnalysisRefresh();
@@ -139,7 +147,11 @@ public partial class MainWindow
     private void RefreshJobAvailability()
     {
         if (realProject is { } project)
-            AnalysisButton.IsEnabled = !submittingJob && project.VideosFor(selectedCamera).Length > 0;
+        {
+            AnalysisButton.IsEnabled = !submittingJob && project.HasRecording(selectedCamera);
+            BatchAnalysisButton.IsEnabled = !submittingJob && project.Range is not null;
+            RefreshStartGuide();
+        }
     }
 
     private void SelectRealJob(object sender, SelectionChangedEventArgs e) => RefreshRealJobButtons();
@@ -164,6 +176,14 @@ public partial class MainWindow
 
     private void ClearJobHistory(object sender, RoutedEventArgs e)
     {
+        int count = realProject is not null
+            ? RealJobList.Items.Cast<DeviceJobRow>().Count(row => row.Job.CanClearHistory)
+            : jobs.Jobs.Count(job => job.State == JobState.Done);
+        var confirm = new ConfirmDialog("기록 정리",
+            $"완료·실패한 작업 {count:N0}건을 목록에서 제거합니다. 분석 결과와 원본 영상은 그대로 남지만 목록은 되돌릴 수 없습니다.",
+            "정리") { Owner = this };
+        if (confirm.ShowDialog() != true)
+            return;
         RunProjectChange(() =>
         {
             if (realProject is { } project)
@@ -178,7 +198,7 @@ public partial class MainWindow
                 RefreshJobs();
             }
             Status.ToolTip = null;
-            Status.Text = "기록 정리";
+            Status.Text = $"기록 {count:N0}건 정리";
         });
     }
 
@@ -265,9 +285,9 @@ public partial class MainWindow
         if (!windowClosed)
         {
             Status.Text = "분석 오류";
-            Status.ToolTip = error.Message;
+            Status.ToolTip = ErrorText.Describe(error);
             if (reportDialog)
-                MessageBox.Show(this, error.Message, "분석 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(this, ErrorText.Describe(error), "분석 오류", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 }

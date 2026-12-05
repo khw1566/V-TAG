@@ -51,7 +51,7 @@ public partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
             var project = new RecordingProject(Path.Combine(Path.GetTempPath(), $"vtag-{Guid.NewGuid():N}", "recordings.json"));
-            return (project, project, project, $"영상 목록을 열지 못했습니다. 이 창에서 등록한 영상은 임시 목록에 저장됩니다.\n{ex.Message}");
+            return (project, project, project, $"영상 목록을 열지 못했습니다. 이 창에서 등록한 영상은 임시 목록에 저장됩니다.\n\n{ErrorText.Describe(ex)}");
         }
     }
 
@@ -61,10 +61,10 @@ public partial class MainWindow
         Tiles.AllowDrop = real;
         ProjectLabel.Text = real ? ProjectTitle(realProject!.CatalogPath) : "모의 프로젝트";
         ProjectLabel.ToolTip = realProject?.CatalogPath;
-        ProjectButton.Visibility = FolderImportButton.Visibility = real ? Visibility.Visible : Visibility.Collapsed;
-        Status.Text = !real ? "모의 입력" : realProject!.Range is null ? "영상 등록" : "준비";
+        ProjectButton.Visibility = FolderImportButton.Visibility = BatchAnalysisButton.Visibility = real ? Visibility.Visible : Visibility.Collapsed;
+        Status.Text = !real ? "모의 입력" : realProject!.Range is null ? "영상 없음" : "준비";
         CaptureButton.Visibility = ImportButton.Visibility = AnalysisOpenButton.Visibility = CorrectionControls.Visibility =
-            real ? Visibility.Visible : Visibility.Collapsed;
+            FileGroupDivider.Visibility = real ? Visibility.Visible : Visibility.Collapsed;
         DemoJobPanel.Visibility = real ? Visibility.Collapsed : Visibility.Visible;
         RealJobPanel.Visibility = real ? Visibility.Visible : Visibility.Collapsed;
         RefreshJobAvailability();
@@ -128,12 +128,13 @@ public partial class MainWindow
         {
             var sources = new List<VideoSource>();
             var errors = new List<string>();
-            foreach (string path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+            var files = paths.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            foreach (var (path, index) in files.Select((path, index) => (path, index)))
             {
                 try
                 {
-                    Status.Text = "영상 확인";
-                    Status.ToolTip = null;
+                    Status.Text = files.Length > 1 ? $"확인 {index + 1:N0}/{files.Length:N0}" : "영상 확인";
+                    Status.ToolTip = path;
                     var source = await Task.Run(() => media.ProbeAsync(Guid.NewGuid().ToString("N"), path,
                         cancellationToken: lifetime.Token), lifetime.Token);
                     lifetime.Token.ThrowIfCancellationRequested();
@@ -148,7 +149,7 @@ public partial class MainWindow
                 }
                 catch (Exception ex) when (IsProjectError(ex))
                 {
-                    errors.Add($"{Path.GetFileName(path)}: {ex.Message}");
+                    errors.Add($"{Path.GetFileName(path)}: {ErrorText.Summary(ex)}");
                 }
             }
             if (errors.Count > 0)
@@ -180,12 +181,14 @@ public partial class MainWindow
                     source.StartPts!.Value, source.TimeBase)));
                 RefreshDay();
             }
-            Status.Text = imported == 0 ? "등록 종료" : $"{imported:N0}건 등록";
+            Status.ToolTip = errors.Count > 0 ? string.Join("\n", errors) : null;
+            Status.Text = errors.Count > 0 ? $"등록 {imported:N0} 실패 {errors.Count:N0}"
+                : imported == 0 ? "등록 0건" : $"영상 {imported:N0}개 등록";
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception ex) when (IsProjectError(ex))
         {
-            MessageBox.Show(this, ex.Message, "등록 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, ErrorText.Describe(ex), "등록 오류", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -227,7 +230,7 @@ public partial class MainWindow
             if (project.Range is { } remaining && !playback.RecordingDays.Contains(day))
                 SetPosition(remaining.Start);
             RefreshDay();
-            Status.Text = "영상 제거";
+            Status.Text = "영상 1개 해제";
             Status.ToolTip = dialog.Video.Source.Path;
         });
     }
@@ -316,7 +319,7 @@ public partial class MainWindow
             if (!token.IsCancellationRequested && tile.Camera == selectedCamera)
             {
                 Status.Text = label;
-                Status.ToolTip = ex.Message;
+                Status.ToolTip = ErrorText.Describe(ex);
             }
         }
 
@@ -396,7 +399,7 @@ public partial class MainWindow
         catch (Exception ex) when (IsProjectError(ex))
         {
             Status.Text = "탐색 오류";
-            Status.ToolTip = ex.Message;
+            Status.ToolTip = ErrorText.Describe(ex);
         }
         finally { stepping = false; }
     }
@@ -407,7 +410,7 @@ public partial class MainWindow
         syncReference = cameraTiles.First(tile => tile.Camera == selectedCamera).CurrentFrame;
         if (syncReference is { HasVideo: true } frame)
         {
-            Status.Text = "기준 지정";
+            Status.Text = "기준 지정됨";
             Status.ToolTip = $"{frame.Camera.Name}  {frame.Time:yyyy-MM-dd HH:mm:ss.fff}";
         }
     }
@@ -425,7 +428,7 @@ public partial class MainWindow
             {
                 project.Correct(dialog.Edit);
                 RefreshCorrection(frame.Source);
-                Status.Text = "보정 적용";
+                Status.Text = "보정 적용됨";
             });
     }
 
@@ -439,7 +442,7 @@ public partial class MainWindow
         {
             project.UndoCorrection();
             RefreshCorrection(source);
-            Status.Text = "보정 취소";
+            Status.Text = "보정 취소됨";
         });
     }
 
@@ -458,7 +461,7 @@ public partial class MainWindow
         try { action(); }
         catch (Exception ex) when (IsProjectError(ex))
         {
-            MessageBox.Show(this, ex.Message, "저장 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, ErrorText.Describe(ex), "저장 오류", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

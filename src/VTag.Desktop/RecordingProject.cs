@@ -122,9 +122,9 @@ internal sealed class RecordingProject : IPlaybackService, IResultsService, IJob
     internal RegisteredVideo? GetVideo(FrameReference frame) =>
         recordings.TryGetValue(ToStream(frame), out var item) ? item.Video : null;
 
-    internal RegisteredVideo[] VideosFor(Camera camera) => recordings.Values.Select(item => item.Video)
-        .Where(item => item.CameraId == camera.Id)
-        .OrderBy(item => item.Start).ToArray();
+    internal RegisteredVideo[] VideosFor(Camera? camera = null) => recordings.Values.Select(item => item.Video)
+        .Where(item => camera is null || item.CameraId == camera.Id)
+        .OrderBy(item => item.CameraId).ThenBy(item => item.Start).ToArray();
 
     internal IEnumerable<TimeRange> RecordingRanges(Camera? camera) => recordings.Values
         .Where(item => camera is null || item.Video.CameraId == camera.Id)
@@ -203,10 +203,13 @@ internal sealed class RecordingProject : IPlaybackService, IResultsService, IJob
         {
             var recording = video.ToRecording();
             var file = new ProjectTimeline([recording], timeline.Corrections, Zone);
-            var available = file.PlanAnalysis(range, [recording.CameraId]).Cameras.Single();
+            if (file.ProjectRange?.Intersect(range) is not { } fileRange)
+                continue;
+            var available = file.PlanAnalysis(fileRange, [recording.CameraId]).Cameras.Single();
             if (available.Targets.Count == 0)
                 continue;
-            var planned = file.PlanAnalysis(range, [recording.CameraId], recurringExclusions: exclusions).Cameras.Single();
+            var planned = exclusions.Length == 0 ? available :
+                file.PlanAnalysis(fileRange, [recording.CameraId], recurringExclusions: exclusions).Cameras.Single();
             if (planned.Targets.Count == 0)
                 continue;
             var (bounds, cuts, excluded) = BuildJobPlan(available, planned);

@@ -10,6 +10,9 @@ public sealed partial class FfmpegVideoMedia(string ffmpegPath = "ffmpeg", strin
 {
     private const string LocalProtocols = "file,pipe";
     private const string InputFormats = "mov,matroska,webm";
+    // Frame-threaded decoding; the analysis worker previously decoded on one core.
+    private static readonly string DecodeThreads =
+        Math.Clamp(Environment.ProcessorCount / 2, 1, 4).ToString(CultureInfo.InvariantCulture);
     private static readonly Regex TimeBaseLog = new(@"config in time_base:\s*(\d+)/(\d+)");
     private static readonly Regex FrameLog = new(
         @"\bn:\s*\d+\s+pts:\s*(-?\d+)\s+pts_time:.*?\bfmt:bgr24\s+.*?\bs:(\d+)x(\d+)\b");
@@ -35,8 +38,20 @@ public sealed partial class FfmpegVideoMedia(string ffmpegPath = "ffmpeg", strin
         return source with { StartPts = source.StartPts ?? frames.Current.Reference.Pts };
     }
 
-    public async IAsyncEnumerable<VideoFrame> ReadFramesAsync(VideoSource source, long? startPts = null,
-        long? endPts = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public IAsyncEnumerable<VideoFrame> ReadFramesAsync(VideoSource source, long? startPts = null,
+        long? endPts = null, CancellationToken cancellationToken = default) =>
+        ReadCoreAsync(source, startPts, endPts, null, cancellationToken);
+
+    /// <inheritdoc />
+    public IAsyncEnumerable<VideoFrame> ReadSampledFramesAsync(VideoSource source, long? startPts, long? endPts,
+        TimeSpan sampleInterval, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(sampleInterval, TimeSpan.Zero);
+        return ReadCoreAsync(source, startPts, endPts, SampleFilter(source, startPts, sampleInterval), cancellationToken);
+    }
+
+    private async IAsyncEnumerable<VideoFrame> ReadCoreAsync(VideoSource source, long? startPts, long? endPts,
+        string? sampleFilter, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         cancellationToken.ThrowIfCancellationRequested();
@@ -56,7 +71,7 @@ public sealed partial class FfmpegVideoMedia(string ffmpegPath = "ffmpeg", strin
         // If the demuxer lands after the requested boundary, retry from the beginning.
         if (seekSeconds > 0)
         {
-            await using var frames = DecodeAsync(source, frameSize, seekSeconds, cancellationToken).GetAsyncEnumerator();
+            await using var frames = DecodeAsync(source, frameSize, seekSeconds, sampleFilter, cancellationToken).GetAsyncEnumerator();
             if (await frames.MoveNextAsync().ConfigureAwait(false) && frames.Current.Reference.Pts <= startPts)
             {
                 do
@@ -71,7 +86,7 @@ public sealed partial class FfmpegVideoMedia(string ffmpegPath = "ffmpeg", strin
             }
         }
 
-        await foreach (VideoFrame frame in DecodeAsync(source, frameSize, 0, cancellationToken).ConfigureAwait(false))
+        await foreach (VideoFrame frame in DecodeAsync(source, frameSize, 0, sampleFilter, cancellationToken).ConfigureAwait(false))
         {
             long pts = frame.Reference.Pts;
             if (pts >= endPts)
@@ -90,24 +105,14 @@ public sealed partial class FfmpegVideoMedia(string ffmpegPath = "ffmpeg", strin
         return null;
     }
 
-    public async Task<VideoSnapshot> CreateSnapshotAsync(VideoFrame frame,
+    public Task<VideoSnapshot> CreateSnapshotAsync(VideoFrame frame,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(frame);
-        string size = FormattableString.Invariant($"{frame.Width}x{frame.Height}");
-        string[] arguments =
-        [
-            "-hide_banner", "-v", "error", "-nostdin", "-f", "rawvideo", "-pixel_format", "bgr24",
-            "-video_size", size, "-i", "pipe:0", "-frames:v", "1", "-c:v", "png", "-threads", "1",
-            "-f", "image2pipe", "pipe:1"
-        ];
-
-        byte[] png = await RunToolAsync(ffmpegPath, arguments, MediaError.SnapshotFailed,
-            cancellationToken, frame.Pixels).ConfigureAwait(false);
-        if (png.Length == 0)
-            throw new MediaException(MediaError.SnapshotFailed, "FFmpeg returned an empty PNG.");
-
-        return new VideoSnapshot(frame.Reference, png);
+        cancellationToken.ThrowIfCancellationRequested();
+        // Encode in process: starting FFmpeg for each capture dominated analysis time.
+        byte[] png = PngEncoder.EncodeBgr24(frame.Pixels.Span, frame.Width, frame.Height, frame.Stride);
+        return Task.FromResult(new VideoSnapshot(frame.Reference, png));
     }
 
     public async Task<VideoSnapshot?> CreateSnapshotAsync(VideoSource source, FrameReference reference,
@@ -125,19 +130,42 @@ public sealed partial class FfmpegVideoMedia(string ffmpegPath = "ffmpeg", strin
         return await CreateSnapshotAsync(frame, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Builds a select filter that keeps, for every k, the first frame at or after
+    /// anchor + k * interval, where the anchor is the first frame at or after <paramref name="startPts"/>.
+    /// The first decoded frame always passes so that the caller can verify where the demuxer landed.
+    /// A frame within two 100 ns ticks of a cadence edge is kept together with the next frame, so a
+    /// consumer that floors times to ticks always finds the frame it samples.
+    /// </summary>
+    private static string SampleFilter(VideoSource source, long? startPts, TimeSpan interval)
+    {
+        // position = (pts - anchor) * num * 1e7 / (den * intervalTicks), in cadence intervals
+        string numerator = ((long)source.TimeBase.Numerator * TimeSpan.TicksPerSecond).ToString(CultureInfo.InvariantCulture);
+        string denominator = ((long)source.TimeBase.Denominator * interval.Ticks).ToString(CultureInfo.InvariantCulture);
+        string epsilon = (2.0 / interval.Ticks).ToString("0.0###################", CultureInfo.InvariantCulture);
+        string position = $"(pts-ld(1))*{numerator}/{denominator}";
+        // var0: anchored, var1: anchor PTS, var2: last cadence interval known to be sampled.
+        string sampled = $"if(ld(0),if(gt(floor({position}+{epsilon}),ld(2)),1+0*st(2,floor({position}-{epsilon})),0)," +
+            "1+0*st(0,1)+0*st(1,pts)+0*st(2,0))";
+        string expression = startPts is { } start
+            ? $"if(lt(pts,{start.ToString(CultureInfo.InvariantCulture)}),eq(n,0),{sampled})"
+            : sampled;
+        return $"select='{expression}',";
+    }
+
     private async IAsyncEnumerable<VideoFrame> DecodeAsync(VideoSource source, int frameSize, decimal seekSeconds,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+        string? sampleFilter, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         List<string> arguments =
         [
             "-hide_banner", "-nostdin", "-nostats", "-v", "info", "-xerror", "-copyts",
-            "-err_detect", "explode", "-threads", "1", "-filter_threads", "1", "-noautorotate",
+            "-err_detect", "explode", "-threads", DecodeThreads, "-filter_threads", "1", "-noautorotate",
             "-protocol_whitelist", LocalProtocols, "-format_whitelist", InputFormats
         ];
         if (seekSeconds > 0)
             arguments.AddRange(["-ss", seekSeconds.ToString(CultureInfo.InvariantCulture), "-noaccurate_seek"]);
         arguments.AddRange([
-            "-i", source.Path, "-map", $"0:{source.StreamIndex}", "-vf", "format=bgr24,showinfo=checksum=0",
+            "-i", source.Path, "-map", $"0:{source.StreamIndex}", "-vf", sampleFilter + "format=bgr24,showinfo=checksum=0",
             "-fps_mode", "passthrough", "-noautoscale", "-c:v", "rawvideo", "-threads", "1",
             "-pix_fmt", "bgr24", "-f", "rawvideo", "pipe:1"
         ]);

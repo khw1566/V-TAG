@@ -60,7 +60,7 @@ internal sealed class DetectionBatch(DetectionQuery query, DetectionFrame[] fram
 }
 internal sealed record DeviceJob(Guid Id, string Database, string Camera, VTag.Storage.JobState State,
     TimeSpan Completed, TimeSpan Target, int Priority, bool PauseRequested, bool DetailPaused, int PendingDetails,
-    string Assignment, InferenceDevice? LatestDevice, string? Reason)
+    string Assignment, InferenceDevice? LatestDevice, string? Reason, string VideoPath)
 {
     internal bool CanClearHistory => !PauseRequested && PendingDetails == 0 && State is
         VTag.Storage.JobState.Completed or VTag.Storage.JobState.CompletedWithGaps or VTag.Storage.JobState.Failed;
@@ -142,10 +142,10 @@ internal sealed class AnalysisReader
                     string assignment = job.Options.CpuFallback is not null ? "CPU 전환"
                         : (job.Options.AssignedGpuAdapterIndex ?? input.GpuAdapterIndex) is int index ? $"GPU {index}"
                         : job.Options.UseAnyGpu ? "GPU 자동" : "CPU";
-                    devices.Add(new DeviceJob(job.JobId, binding.Path, request.Camera.Name, job.State,
+                    devices.Add(new DeviceJob(job.JobId, binding.Path, AnalysisJobDialog.CameraLabel(request.Camera.Id), job.State,
                         job.CompletedDuration, job.TargetDuration, job.Priority, job.PauseRequested, job.DetailPaused,
                         job.PendingDetails, assignment,
-                        store.GetLastInferenceDevice(job.JobId), job.Options.CpuFallback?.Reason ?? job.Reason));
+                        store.GetLastInferenceDevice(job.JobId), job.Options.CpuFallback?.Reason ?? job.Reason, input.Source.Path));
                     if (request.Projections.Length == 0)
                         continue;
                     var segments = store.GetPlaybackSegments(binding.JobId);

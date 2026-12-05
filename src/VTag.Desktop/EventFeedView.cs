@@ -12,7 +12,9 @@ internal sealed record FeedLane(Camera Camera, IReadOnlyList<AnalysisSpan> Progr
 internal sealed class EventFeedView : FrameworkElement
 {
     internal const double Ruler = 62;
-    private const double MarginY = 12;
+    internal const double MarginY = 12;
+    internal const double MinimumScale = 140;
+    internal const double MaximumScale = 90_000;
     private const double GroupHeight = 19;
     private readonly record struct EventGroup(DateTimeOffset Time, int Start, int Count);
     private sealed record Mark(Rect Area, TimelineEvent[] Source, int Start, int Count)
@@ -40,7 +42,7 @@ internal sealed class EventFeedView : FrameworkElement
     {
         Focusable = true;
         ClipToBounds = true;
-        AutomationProperties.SetHelpText(this, "위아래 키로 같은 채널 이벤트 탐색. 좌우 키로 채널 이동. Enter로 원본 열기. Ctrl과 휠로 확대.");
+        AutomationProperties.SetHelpText(this, "위아래 키로 같은 카메라 이벤트 탐색. 좌우 키로 카메라 이동. Enter로 원본 열기. Ctrl과 휠 또는 Ctrl과 더하기·빼기로 확대·축소.");
         var tooltip = new ToolTip();
         ToolTip = tooltip;
         ToolTipOpening += (_, args) =>
@@ -89,7 +91,7 @@ internal sealed class EventFeedView : FrameworkElement
 
     internal void SetScale(double height)
     {
-        Scale = Math.Clamp(height, 140, 90_000);
+        Scale = Math.Clamp(height, MinimumScale, MaximumScale);
         GroupEvents();
         InvalidateMeasure();
         InvalidateVisual();
@@ -284,8 +286,9 @@ internal sealed class EventFeedView : FrameworkElement
 
     private void OpenGroup(IEnumerable<TimelineEvent> group)
     {
-        var list = new ListBox { ItemsSource = group.ToArray(), DisplayMemberPath = nameof(TimelineEvent.Display), MinWidth = 235, MaxHeight = 275 };
-        var open = new Button { Content = "장면 이동", IsEnabled = false, Margin = new Thickness(0, 5, 0, 0) };
+        var list = new ListBox { ItemsSource = group.ToArray(), DisplayMemberPath = nameof(TimelineEvent.Display), MinWidth = 235, MaxHeight = 275,
+            ItemContainerStyle = Tips.FromBinding(nameof(TimelineEvent.Display)) };
+        var open = new Button { Content = "장면 이동", ToolTip = "선택 이벤트의 원본 시점 열기", IsEnabled = false, Margin = new Thickness(0, 5, 0, 0) };
         var stack = new StackPanel { Margin = new Thickness(6), Children = { list, open } };
         var menu = new ContextMenu { PlacementTarget = this,
             Items = { new MenuItem { Header = stack, StaysOpenOnClick = true, Focusable = false } } };

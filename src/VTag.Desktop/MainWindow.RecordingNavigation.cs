@@ -41,7 +41,7 @@ public partial class MainWindow
             recordingRanges.FirstOrDefault(range => range.Start <= position && position < range.End);
         static DateTimeOffset Local(DateTimeOffset time) => time.ToOffset(RecordingProject.Offset);
         var rangeLabel = currentRecording is { } current
-            ? $"현재 녹화  {Local(current.Start):HH:mm:ss.fff} ~ {Local(current.End):HH:mm:ss.fff}" : "";
+            ? $"현재 녹화  {Local(current.Start):HH:mm:ss} ~ {Local(current.End):HH:mm:ss}" : "";
         if (CurrentRecordingRange.Text != rangeLabel)
         {
             CurrentRecordingRange.Text = rangeLabel;

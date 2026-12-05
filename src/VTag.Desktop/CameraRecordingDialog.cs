@@ -24,7 +24,8 @@ internal sealed class CameraRecordingDialog : InputDialog
     private readonly TextBox interval = new();
     private readonly CheckBox automatic = new() { Content = "자동 분석" };
     private readonly TextBox priority = new();
-    private readonly ComboBox detail = new() { ItemsSource = new[] { "검색 시", "즉시" } };
+    private readonly ComboBox detail = Tips.Options(0, ("검색 시", "상세 검색에서 요청할 때 속성을 분석합니다."),
+        ("즉시", "기본 분석 직후 속성을 분석합니다."));
     private readonly TextBlock deviceState = new() { Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock validation = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button refresh = new() { Content = "새로 고침", ToolTip = "연결된 Windows 카메라를 다시 검색합니다." };
@@ -47,6 +48,9 @@ internal sealed class CameraRecordingDialog : InputDialog
         this.previous = previous;
         Width = 418;
         channel.ItemsSource = cameras;
+        input.ItemContainerStyle = Tips.FromBinding(nameof(CameraDevice.Name));
+        channel.ItemContainerStyle = Tips.FromBinding(nameof(Camera.Name));
+        mode.ItemContainerStyle = Tips.FromBinding(nameof(ModeChoice.Label));
         channel.SelectedItem = selected;
         folder.Text = previous?.Capture.Folder ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "V-TAG");
@@ -57,7 +61,7 @@ internal sealed class CameraRecordingDialog : InputDialog
 
         input.ToolTip = "사용할 USB 웹캠 또는 노트북 내장 카메라";
         mode.ToolTip = "자동은 카메라 기본값을 사용합니다. 나머지는 장치가 제공한 해상도, 프레임률과 형식입니다.";
-        channel.ToolTip = "저장된 영상 및 분석 결과를 표시할 V-TAG 채널";
+        channel.ToolTip = "저장된 영상 및 분석 결과를 표시할 V-TAG 카메라 번호";
         folder.ToolTip = folder.Text;
         interval.ToolTip = "5~3600초. 이 간격으로 MP4를 닫고 자동 분석을 사용하면 작업을 등록합니다.";
         automatic.ToolTip = "저장이 끝난 구간을 기본 YOLOX-Nano 모델로 분석합니다.";
@@ -83,7 +87,7 @@ internal sealed class CameraRecordingDialog : InputDialog
         deviceLabel.Target = input;
         AutomationProperties.SetLabeledBy(input, deviceLabel);
         Fields.Children.Add(deviceState);
-        AddField("저장 채널", channel);
+        AddField("저장 카메라", channel);
         AddField("영상 모드", mode);
         var browse = new Button { Content = "폴더 선택", ToolTip = "녹화 MP4를 저장할 폴더를 선택합니다.",
             Margin = new Thickness(6, 0, 0, 8) };
@@ -191,7 +195,8 @@ internal sealed class CameraRecordingDialog : InputDialog
                     SetModes([], null);
                 deviceState.Text = error.Error == MediaError.ToolUnavailable
                     ? "FFmpeg를 설치하고 PATH에 등록하세요."
-                    : error.Message;
+                    : ErrorText.Summary(error);
+                deviceState.ToolTip = error.Message;
             }
         }
         finally

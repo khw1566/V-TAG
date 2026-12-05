@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading.Channels;
 using VTag.Media;
 using VTag.Storage;
 using Inference = VTag.Inference;
@@ -153,6 +155,7 @@ public sealed class CpuSegmentAnalyzer : ISegmentAnalyzer, IDisposable
             output.Add(tracker.EndContinuity(cancellationToken));
 
         TimeSpan offset = segment.Input.ProjectRange.Start - segment.Input.RecordedRange.Start;
+        var crops = new CaptureCropCache(settings.Tracking.CropPaddingFraction, settings.Tracking.MaximumObservationGap);
         await foreach (var analysis in frameAnalyzer!.AnalyzeAsync(ReadFramesAsync(segment, settings, cancellationToken),
                            cancellationToken).ConfigureAwait(false))
         {
@@ -164,15 +167,23 @@ public sealed class CpuSegmentAnalyzer : ISegmentAnalyzer, IDisposable
                 source.TimeBaseNumerator, source.TimeBaseDenominator,
                 settings.Recording.RecordedRange.Start + analysis.Elapsed + offset);
             var detections = analysis.Detections.Select(ToTrackingDetection).ToArray();
-            output.Add(tracker.ProcessFrame(new Tracking.DetectionFrame(position, detections), cancellationToken));
+            var update = tracker.ProcessFrame(new Tracking.DetectionFrame(position, detections), cancellationToken);
+            output.Add(update);
+            if (analysis.Frame is { } frame)
+                crops.Observe(update, frame, analysis.Elapsed);
         }
         if (segment.EndsContinuity)
             output.Add(tracker.EndContinuity(cancellationToken));
 
-        var captures = new List<CaptureDraft>();
-        foreach (var capture in output.Captures)
-            captures.Add(await CreateCaptureAsync(settings.Source, capture, cancellationToken).ConfigureAwait(false));
-        return new SegmentOutput(output.Results, captures, tracker.CreateCheckpoint()) { Device = device };
+        // Crops kept from analyzed frames encode in parallel. Only captures whose frame was not analyzed
+        // in this segment (for example a track restored from the previous checkpoint) seek the original.
+        var requests = output.Captures.ToArray();
+        var captures = await Task.WhenAll(requests.Select(capture => crops.TryTake(capture) is { } crop
+            ? Task.Run(() => CreateCaptureAsync(capture, crop, cancellationToken), cancellationToken)
+            : Task.FromResult<CaptureDraft?>(null))).ConfigureAwait(false);
+        for (int index = 0; index < requests.Length; index++)
+            captures[index] ??= await CreateCaptureAsync(settings.Source, requests[index], cancellationToken).ConfigureAwait(false);
+        return new SegmentOutput(output.Results, captures!, tracker.CreateCheckpoint()) { Device = device };
     }
 
     private async IAsyncEnumerable<Inference.VideoFrame> ReadFramesAsync(SegmentWork segment,
@@ -184,7 +195,8 @@ public sealed class CpuSegmentAnalyzer : ISegmentAnalyzer, IDisposable
         long end = recording.GetPtsBoundary(range.End);
         var id = Guid.Parse(settings.Source.MediaId);
         long? previousPts = null;
-        await foreach (var frame in media.ReadFramesAsync(settings.Source, start, end, cancellationToken).ConfigureAwait(false))
+        var frames = media.ReadSampledFramesAsync(settings.Source, start, end, SampleInterval(settings.Motion), cancellationToken);
+        await foreach (var frame in PrefetchAsync(frames, 6, cancellationToken).ConfigureAwait(false))
         {
             var reference = frame.Reference;
             if (reference.Pts == previousPts)
@@ -200,6 +212,63 @@ public sealed class CpuSegmentAnalyzer : ISegmentAnalyzer, IDisposable
         }
     }
 
+    /// <summary>The coarsest frame cadence that still feeds every motion check and detector sample.</summary>
+    internal static TimeSpan SampleInterval(Inference.MotionOptions motion)
+    {
+        long ticks = motion.DynamicInterval.Ticks;
+        if (motion.Enabled)
+            ticks = Gcd(ticks, motion.CheckInterval.Ticks);
+        return TimeSpan.FromTicks(ticks);
+
+        static long Gcd(long a, long b) => b == 0 ? a : Gcd(b, a % b);
+    }
+
+    /// <summary>Decodes ahead on another thread so FFmpeg keeps working while the detector runs.</summary>
+    internal static async IAsyncEnumerable<T> PrefetchAsync<T>(IAsyncEnumerable<T> source, int capacity,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var channel = Channel.CreateBounded<T>(new BoundedChannelOptions(capacity)
+        {
+            SingleReader = true,
+            SingleWriter = true
+        });
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Exception? failure = null;
+        var producer = Task.Run(async () =>
+        {
+            try
+            {
+                await foreach (var item in source.WithCancellation(stop.Token).ConfigureAwait(false))
+                    await channel.Writer.WriteAsync(item, stop.Token).ConfigureAwait(false);
+            }
+            catch (Exception error)
+            {
+                failure = error;
+            }
+            finally
+            {
+                channel.Writer.TryComplete();
+            }
+        }, CancellationToken.None);
+        try
+        {
+            while (await channel.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                while (channel.Reader.TryRead(out var item))
+                    yield return item;
+            }
+            await producer.ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (failure is not null)
+                ExceptionDispatchInfo.Throw(failure);
+        }
+        finally
+        {
+            stop.Cancel();
+            await producer.ConfigureAwait(false);
+        }
+    }
+
     private static Tracking.Detection ToTrackingDetection(Inference.Detection detection)
     {
         var box = detection.Box;
@@ -210,6 +279,14 @@ public sealed class CpuSegmentAnalyzer : ISegmentAnalyzer, IDisposable
             detection.Class == Inference.ObjectClass.Person ? Tracking.ObjectKind.Person : Tracking.ObjectKind.Vehicle,
             detection.Class.ToString(), score, detection.ModelVersion,
             new Tracking.ObjectBox(box.Left, box.Top, box.Right - box.Left, box.Bottom - box.Top));
+    }
+
+    private async Task<CaptureDraft?> CreateCaptureAsync(Tracking.CaptureRequest capture, VideoFrame crop,
+        CancellationToken cancellationToken)
+    {
+        var snapshot = await media.CreateSnapshotAsync(crop, cancellationToken).ConfigureAwait(false);
+        return new CaptureDraft(CpuSegmentResults.SlotId(capture.Key.Slot), CpuSegmentResults.TrackId(capture.Key.Track),
+            CpuSegmentResults.OriginalFrame(capture.Source), CpuSegmentResults.Box(capture.Source), snapshot.Png);
     }
 
     private async Task<CaptureDraft> CreateCaptureAsync(VideoSource source, Tracking.CaptureRequest capture,

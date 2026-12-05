@@ -13,9 +13,10 @@ internal sealed class AnalysisFeatureDialog : InputDialog
     private readonly List<AnalysisFeature> items;
     private readonly List<ImagePoint> points = [];
     private readonly FeatureCanvas canvas;
-    private readonly ComboBox kind = new() { ItemsSource = new[] { "계수선", "관심 구역", "접근 구역" }, SelectedIndex = 0, Width = 112 };
-    private readonly ComboBox direction = new() { ItemsSource = new[] { "양방향", "음→양", "양→음" }, SelectedIndex = 0, Width = 84,
-        ToolTip = "점 순서가 선의 기준 방향입니다. 화살표가 계수할 통과 방향을 표시합니다." };
+    private readonly ComboBox kind = Tips.Options(0, ("계수선", "두 점을 잇는 선을 지나는 객체를 셉니다."),
+        ("관심 구역", "구역의 진입, 이탈과 체류를 기록합니다."), ("접근 구역", "구역에 다가오는 객체를 기록합니다."));
+    private readonly ComboBox direction = Tips.Options(0, ("양방향", "두 방향의 통과를 모두 셉니다."),
+        ("음→양", "선의 음수 쪽에서 양수 쪽으로 지날 때만 셉니다."), ("양→음", "선의 양수 쪽에서 음수 쪽으로 지날 때만 셉니다."));
     private readonly TextBox name = new() { MinWidth = 110, MaxLength = 40 };
     private readonly ListBox list = new() { DisplayMemberPath = nameof(AnalysisFeature.Name), MaxHeight = 75 };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
@@ -25,6 +26,12 @@ internal sealed class AnalysisFeatureDialog : InputDialog
         : base("구역 설정", 645)
     {
         Width = 710;
+        kind.Width = 112;
+        direction.Width = 84;
+        kind.ToolTip = "그릴 구역의 종류";
+        direction.ToolTip = "점 순서가 선의 기준 방향입니다. 화살표가 계수할 통과 방향을 표시합니다.";
+        name.ToolTip = "구역 이름. 다른 구역과 겹치지 않아야 합니다.";
+        list.ToolTip = "저장할 구역 목록. 선택하면 수정할 수 있습니다.";
         items = existing.ToList();
         Fields.Children.Add(new TextBlock { Text = camera.Name, Margin = new Thickness(0, 0, 0, 5) });
         canvas = new FeatureCanvas(image, () => items, Draft, AddPoint) { Height = 300 };

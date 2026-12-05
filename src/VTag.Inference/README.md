@@ -9,6 +9,8 @@
 - 출력은 NMS 이전의 float32 `[1, 84, N]` 한 개다. 첫 네 행은 모델 입력 픽셀 기준 `cx, cy, width, height`이고 나머지 80개는 COCO 클래스 점수다. YOLOv8·YOLO11 계열에서도 이 형식으로 내보낸 탐지 모델을 사용한다. 클래스는 사람, 자전거, 자동차, 오토바이, 버스, 트럭을 공급한다.
 - 같은 클래스의 중복 박스를 NMS로 정리한다. 검출마다 원본 좌표, 원점수, 모델 버전, 원본 프레임 참조를 제공한다. `StorageScore` 기본값은 0.30이며 경계값을 포함한다. 화면의 검색·표시 점수는 소비 모듈에서 적용한다.
 - CPU 스레드는 기본 2개다. 워커에서 세션을 재사용하고 프레임 분석이 끝난 후 해제한다. [ONNX Runtime C# 문서](https://onnxruntime.ai/docs/get-started/with-csharp.html) · [스레드 설정](https://onnxruntime.ai/docs/performance/tune-performance/threading.html)
+- `TileColumns`·`TileRows`(기본 1, 최대 4)를 2 이상으로 주면 프레임을 겹치는 타일로 나눠 타일마다 모델을 실행하고, 원본 좌표로 옮긴 뒤 같은 클래스 NMS로 합친다. 안쪽 경계마다 긴 변의 `TileOverlap`(기본 1/30, 1080p에서 64px)만큼 겹친다. 작은 원거리 객체의 재현율이 오르지만 추론 비용은 타일 수에 비례한다.
+- `FrameAnalysis.Frame`은 탐지를 실행한 프레임의 픽셀이다. 다음 결과로 넘어가기 전까지만 유효하므로 캡처처럼 오래 쓸 부분은 복사한다.
 
 ## 프레임 공급과 통합
 

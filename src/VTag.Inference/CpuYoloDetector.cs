@@ -11,6 +11,17 @@ public sealed record YoloOptions
     public int CpuThreads { get; init; } = 2;
     public float StorageScore { get; init; } = 0.30f;
     public float NmsIou { get; init; } = 0.45f;
+
+    /// <summary>
+    /// Splits each frame into a grid of overlapping tiles and runs the model on each tile. Small, distant
+    /// objects keep more pixels at the model input; the cost grows with the number of tiles.
+    /// </summary>
+    public int TileColumns { get; init; } = 1;
+
+    public int TileRows { get; init; } = 1;
+
+    /// <summary>Overlap added on each side of an inner tile edge, as a fraction of the longer frame side.</summary>
+    public float TileOverlap { get; init; } = 1f / 30;
 }
 
 /// <summary>Runs a raw COCO YOLO detection model. The public constructor uses the CPU.</summary>
@@ -47,6 +58,12 @@ public sealed class CpuYoloDetector : IFrameDetector, IDisposable
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.CpuThreads);
         ValidateProbability(options.StorageScore, nameof(options.StorageScore));
         ValidateProbability(options.NmsIou, nameof(options.NmsIou));
+        if (options.TileColumns is < 1 or > 4)
+            throw new ArgumentOutOfRangeException(nameof(options), "TileColumns must be between 1 and 4.");
+        if (options.TileRows is < 1 or > 4)
+            throw new ArgumentOutOfRangeException(nameof(options), "TileRows must be between 1 and 4.");
+        if (!float.IsFinite(options.TileOverlap) || options.TileOverlap is < 0 or > 0.25f)
+            throw new ArgumentOutOfRangeException(nameof(options), "TileOverlap must be between 0 and 0.25.");
         this.options = options;
         inputShape = [1, 3, options.InputHeight, options.InputWidth];
         tensorLength = checked(3 * options.InputHeight * options.InputWidth);
@@ -87,6 +104,45 @@ public sealed class CpuYoloDetector : IFrameDetector, IDisposable
     {
         ArgumentNullException.ThrowIfNull(frame);
         cancellationToken.ThrowIfCancellationRequested();
+        if (options.TileColumns == 1 && options.TileRows == 1)
+            return Suppress(DetectCandidates(frame, cancellationToken), cancellationToken);
+
+        var candidates = new List<Detection>();
+        foreach (var (left, top, right, bottom) in Tiles(frame.Width, frame.Height))
+        {
+            var tile = new VideoFrame(frame.Source, frame.Elapsed, right - left, bottom - top, frame.Stride,
+                frame.Format, frame.Pixels[(top * frame.Stride + left * frame.BytesPerPixel)..]);
+            foreach (var detection in DetectCandidates(tile, cancellationToken))
+            {
+                var box = detection.Box;
+                candidates.Add(detection with
+                {
+                    Box = new PixelBox(box.Left + left, box.Top + top, box.Right + left, box.Bottom + top)
+                });
+            }
+        }
+        return Suppress(candidates, cancellationToken);
+    }
+
+    internal IEnumerable<(int Left, int Top, int Right, int Bottom)> Tiles(int width, int height)
+    {
+        int overlap = (int)Math.Round(Math.Max(width, height) * options.TileOverlap);
+        for (int row = 0; row < options.TileRows; row++)
+        {
+            int top = Math.Max(0, (int)((long)height * row / options.TileRows) - overlap);
+            int bottom = Math.Min(height, (int)((long)height * (row + 1) / options.TileRows) + overlap);
+            for (int column = 0; column < options.TileColumns; column++)
+            {
+                int left = Math.Max(0, (int)((long)width * column / options.TileColumns) - overlap);
+                int right = Math.Min(width, (int)((long)width * (column + 1) / options.TileColumns) + overlap);
+                if (right > left && bottom > top)
+                    yield return (left, top, right, bottom);
+            }
+        }
+    }
+
+    private List<Detection> DetectCandidates(VideoFrame frame, CancellationToken cancellationToken)
+    {
         float[] buffer = ArrayPool<float>.Shared.Rent(tensorLength);
         try
         {
@@ -122,7 +178,7 @@ public sealed class CpuYoloDetector : IFrameDetector, IDisposable
 
     public void Dispose() => session.Dispose();
 
-    private IReadOnlyList<Detection> Decode(ReadOnlySpan<float> output, int count, VideoFrame frame,
+    private List<Detection> Decode(ReadOnlySpan<float> output, int count, VideoFrame frame,
         Letterbox letterbox, CancellationToken cancellationToken)
     {
         var candidates = new List<Detection>();
@@ -161,6 +217,11 @@ public sealed class CpuYoloDetector : IFrameDetector, IDisposable
                 candidates.Add(new Detection(frame.Source, box, objectClass, score, options.ModelVersion));
         }
 
+        return candidates;
+    }
+
+    private IReadOnlyList<Detection> Suppress(List<Detection> candidates, CancellationToken cancellationToken)
+    {
         var kept = new List<Detection>();
         foreach (var candidate in candidates.OrderByDescending(candidate => candidate.Score))
         {

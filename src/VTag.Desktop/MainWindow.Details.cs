@@ -82,7 +82,7 @@ public partial class MainWindow
         catch (Exception error) when (AnalysisReader.IsReadError(error))
         {
             Status.Text = "상세 오류";
-            Status.ToolTip = error.Message;
+            Status.ToolTip = ErrorText.Describe(error);
         }
         finally
         {
@@ -134,7 +134,7 @@ public partial class MainWindow
             var vehicles = cards.Where(card => !card.Candidate.IsPerson).ToArray();
             DetailSummary.Text = $"사람 {cards.Length - vehicles.Length:N0}  차량 {vehicles.Count(card => card.Detail.Result is not null):N0}/{vehicles.Length:N0}";
             DetailSummary.ToolTip = cards.FirstOrDefault(item => item.Detail.Error is not null)?.Detail.Error
-                ?? $"{scope.Camera?.Name ?? "모든 채널"}  {scope.Start:HH:mm:ss} ~ {scope.End:HH:mm:ss}\n" +
+                ?? $"{scope.Camera?.Name ?? "모든 카메라"}  {scope.Start:HH:mm:ss} ~ {scope.End:HH:mm:ss}\n" +
                    $"차량 분석 완료 {vehicles.Count(card => card.Detail.Result is not null):N0}건, 검색 일치 {vehicles.Count(card => card.Match == DetailMatch.Match):N0}건";
             foreach (string database in pendingDatabases)
             {
@@ -150,7 +150,7 @@ public partial class MainWindow
         catch (Exception error) when (AnalysisReader.IsReadError(error))
         {
             DetailSummary.Text = "상세 오류";
-            DetailSummary.ToolTip = error.Message;
+            DetailSummary.ToolTip = ErrorText.Describe(error);
         }
         finally
         {
@@ -262,6 +262,9 @@ public partial class MainWindow
         SavePersonButton.IsEnabled = card?.CapturePath is not null;
         DetailEdit.Visibility = DetailConfirm.Visibility = person ? Visibility.Collapsed : Visibility.Visible;
         DetailEdit.IsEnabled = card is { Candidate.IsPerson: false };
+        DetailRevert.Visibility = !person && card?.Detail.Review is { } review &&
+            (review.Confirmed || review.Vehicle is not null || review.Color is not null)
+            ? Visibility.Visible : Visibility.Collapsed;
         DetailConfirm.IsEnabled = card is { Candidate.IsPerson: false } &&
             (card.Detail.Review?.Vehicle ?? card.Detail.Result?.Vehicle?.Value) is not null &&
             (card.Detail.Review?.Color ?? card.Detail.Result?.Color?.Value) is not null;
@@ -320,7 +323,7 @@ public partial class MainWindow
         RunProjectChange(() =>
         {
             File.Copy(path, file.FileName, overwrite: true);
-            Status.Text = "캡처 저장";
+            Status.Text = "캡처 저장됨";
             Status.ToolTip = file.FileName;
         });
     }
@@ -344,6 +347,12 @@ public partial class MainWindow
             await SaveDetailReviewAsync(card.Candidate, new DetailReview(vehicle, color, Confirmed: true));
     }
 
+    private async void RevertDetail(object sender, RoutedEventArgs e)
+    {
+        if (DetailList.SelectedItem is DetailCard { Candidate.IsPerson: false } card)
+            await SaveDetailReviewAsync(card.Candidate, new DetailReview(null, null));
+    }
+
     private async Task SaveDetailReviewAsync(DetailCandidate candidate, DetailReview review)
     {
         try
@@ -351,13 +360,14 @@ public partial class MainWindow
             await Task.Run(() => new ProjectStore(candidate.Database).SetDetailReview(candidate.JobId, candidate.TrackId, review));
             if (windowClosed)
                 return;
-            Status.Text = review.Confirmed ? "상세 확정" : "상세 저장";
+            Status.Text = review.Confirmed ? "상세 확정됨"
+                : review.Vehicle is null && review.Color is null ? "자동 복귀됨" : "상세 저장됨";
             detailRevision++;
             RequestDetailRefresh();
         }
         catch (Exception error) when (AnalysisReader.IsReadError(error))
         {
-            MessageBox.Show(this, error.Message, "저장 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, ErrorText.Describe(error), "저장 오류", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 }

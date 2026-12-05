@@ -23,6 +23,7 @@ public partial class MainWindow
     private DateOnly feedDay;
     private GridLength? expandedSidebar;
     private const double FeedLaneWidth = 136;
+    private const double FeedZoomStep = 1.6;
 
     private void ConfigureFeed()
     {
@@ -45,6 +46,8 @@ public partial class MainWindow
         FeedPanel.SizeChanged += (_, _) => SizeFeed();
         FeedHeaderBox.SizeChanged += (_, _) => SizeFeed();
         FeedControls.SizeChanged += (_, _) => SizeFeed();
+        PreviewKeyDown += HandleFeedKeys;
+        UpdateFeedZoomButtons();
         Closed += (_, _) => feedPreview?.Cancel();
     }
 
@@ -53,7 +56,6 @@ public partial class MainWindow
         bool show = FeedPanel.Visibility != Visibility.Visible;
         FeedPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         Tiles.Visibility = VideoTimelineControls.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
-        SidebarToggle.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         SingleLayout.Visibility = QuadLayout.Visibility = GridLayout.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
         RestoreLayout.Visibility = !show && previousLayout.HasValue ? Visibility.Visible : Visibility.Collapsed;
         CancelReads();
@@ -62,7 +64,8 @@ public partial class MainWindow
         AutomationProperties.SetName(FeedToggle, (string)FeedToggle.Content);
         if (!show)
         {
-            RestoreFeedSidebar();
+            if (!sidebarCollapsedByWidth && !sidebarCollapsedByUser)
+                RestoreFeedSidebar();
             feedPreview?.Cancel();
             RefreshPosition();
             return;
@@ -112,6 +115,7 @@ public partial class MainWindow
         SidebarPanel.Visibility = SidebarSplitter.Visibility = Visibility.Visible;
         SidebarToggle.Content = "패널 접기";
         expandedSidebar = null;
+        sidebarCollapsedByWidth = sidebarCollapsedByUser = false;
     }
 
     private void CreateFeedHeaders()
@@ -124,10 +128,11 @@ public partial class MainWindow
             int index = slot;
             var picker = new ComboBox { ItemsSource = playback.Cameras, DisplayMemberPath = nameof(Camera.Name),
                 SelectedItem = feedCameras[slot], Margin = new Thickness(0, 0, 0, 3),
-                ToolTip = "이 열에 표시할 카메라. 여러 카메라 이벤트를 비교하려면 채널 합계를 켜세요." };
+                ToolTip = "이 열에 표시할 카메라. 여러 카메라 이벤트를 비교하려면 전체 합계를 켜세요.",
+                ItemContainerStyle = Tips.FromBinding(nameof(Camera.Name)) };
             AutomationProperties.SetName(picker, $"피드 카메라 {slot + 1}");
             var image = new Image { Stretch = System.Windows.Media.Stretch.Uniform };
-            var status = new TextBlock { Text = "영상 없음", HorizontalAlignment = HorizontalAlignment.Center,
+            var status = new TextBlock { Text = "영상 없음", ToolTip = "현재 재생 시각의 미리 보기", HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center, Foreground = Drawing.Brush("Muted") };
             var preview = new Grid { Height = 48, Background = Drawing.Brush("Surface"), Children = { image, status } };
             var stack = new StackPanel { Margin = new Thickness(3, 0, 3, 3), Children = { picker, preview } };
@@ -160,7 +165,8 @@ public partial class MainWindow
             FeedPanel.ActualWidth - SystemParameters.VerticalScrollBarWidth - 2);
         FeedTracks.Width = width;
         FeedHeaders.Width = width - EventFeedView.Ruler;
-        double height = FeedPanel.ActualHeight - FeedHeaderBox.ActualHeight - FeedControls.ActualHeight - 4;
+        double height = FeedPanel.ActualHeight - FeedToolbar.ActualHeight - FeedToolbar.Margin.Bottom -
+            FeedHeaderBox.ActualHeight - FeedControls.ActualHeight - 4;
         if (height > 0)
             FeedScroll.MaxHeight = height;
     }
@@ -239,7 +245,7 @@ public partial class MainWindow
                     return;
                 header.Image.Source = frame?.Image ?? (realProject is null && frame is { HasVideo: true }
                     ? RenderDemoPreview(camera, frame) : null);
-                header.Status.ToolTip = null;
+                header.Status.ToolTip = "현재 재생 시각의 미리 보기";
                 header.Status.Text = frame?.HasVideo == true ? at.ToString("HH:mm:ss") : frame?.Status ?? "영상 없음";
                 header.Status.Visibility = header.Image.Source is null ? Visibility.Visible : Visibility.Collapsed;
             }
@@ -291,10 +297,52 @@ public partial class MainWindow
     {
         if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
             return;
-        double anchor = args.GetPosition(FeedScroll).Y;
+        ScaleFeed(args.Delta > 0 ? FeedZoomStep : 1 / FeedZoomStep, args.GetPosition(FeedScroll).Y);
+        args.Handled = true;
+    }
+
+    private void ZoomFeed(object sender, RoutedEventArgs args) =>
+        ZoomFeedAroundView(ReadNumber((Button)sender) > 0);
+
+    // Buttons and keys keep the playhead in place while it is on screen, otherwise the middle of the view.
+    private void ZoomFeedAroundView(bool closer)
+    {
+        double playheadAt = FeedTracks.Y(position) - FeedScroll.VerticalOffset;
+        double anchor = playheadAt >= 0 && playheadAt <= FeedScroll.ViewportHeight ? playheadAt : FeedScroll.ViewportHeight / 2;
+        ScaleFeed(closer ? FeedZoomStep : 1 / FeedZoomStep, anchor);
+    }
+
+    private void ScaleFeed(double factor, double anchor)
+    {
         var time = FeedTracks.TimeAt(FeedScroll.VerticalOffset + anchor);
-        FeedTracks.SetScale(FeedTracks.Scale * (args.Delta > 0 ? 1.6 : 1 / 1.6));
+        FeedTracks.SetScale(FeedTracks.Scale * factor);
+        FeedScroll.UpdateLayout();
         FeedScroll.ScrollToVerticalOffset(Math.Max(0, FeedTracks.Y(time) - anchor));
+        UpdateFeedZoomButtons();
+    }
+
+    private void UpdateFeedZoomButtons()
+    {
+        FeedZoomIn.IsEnabled = FeedTracks.Scale < EventFeedView.MaximumScale;
+        FeedZoomOut.IsEnabled = FeedTracks.Scale > EventFeedView.MinimumScale;
+    }
+
+    private void HandleFeedKeys(object sender, KeyEventArgs args)
+    {
+        if (FeedPanel.Visibility != Visibility.Visible || Keyboard.Modifiers is not (ModifierKeys.Control or (ModifierKeys.Control | ModifierKeys.Shift)))
+            return;
+        if (args.Key is Key.OemPlus or Key.Add)
+            ZoomFeedAroundView(true);
+        else if (args.Key is Key.OemMinus or Key.Subtract)
+            ZoomFeedAroundView(false);
+        else if (args.Key is Key.D0 or Key.NumPad0)
+            FitFeedDay(this, new RoutedEventArgs());
+        else if (args.Key == Key.PageUp && FeedPreviousDay.IsEnabled)
+            MoveDay(FeedPreviousDay, new RoutedEventArgs());
+        else if (args.Key == Key.PageDown && FeedNextDay.IsEnabled)
+            MoveDay(FeedNextDay, new RoutedEventArgs());
+        else
+            return;
         args.Handled = true;
     }
 
@@ -302,7 +350,9 @@ public partial class MainWindow
 
     private void FitFeedDay(object sender, RoutedEventArgs args)
     {
-        FeedTracks.SetScale(Math.Max(1, FeedScroll.ViewportHeight));
+        // The track adds a margin above and below the day, so leave room for it.
+        FeedTracks.SetScale(Math.Max(1, FeedScroll.ViewportHeight - 2 * EventFeedView.MarginY));
         FeedScroll.ScrollToTop();
+        UpdateFeedZoomButtons();
     }
 }

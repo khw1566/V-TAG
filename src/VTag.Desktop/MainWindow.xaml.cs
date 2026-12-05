@@ -102,6 +102,7 @@ public partial class MainWindow : Window
         Timeline.OpenMarker += OpenTimelineMarker;
         Timeline.Zoom += ZoomTimeline;
         ConfigureFeed();
+        InitializeUiFeedback();
         DayPopup.Opened += (_, _) => CalendarPicker.Focus();
         PopulateLegend();
         ConfigureProjectControls();
@@ -159,7 +160,7 @@ public partial class MainWindow : Window
                 Source = new DrawingImage(swatch), Width = 15, Height = 9, Margin = new Thickness(0, 0, 4, 0)
             });
             item.Children.Add(new TextBlock { Text = Drawing.Label(state), FontSize = 11 });
-            Legend.Children.Add(item);
+            AddLegendItem(item, Drawing.Label(state));
         }
 
         AddGraphLegend("Pending", "사람");
@@ -174,7 +175,7 @@ public partial class MainWindow : Window
             Background = Drawing.Brush(brush), Width = 9, Height = 9, Margin = new Thickness(0, 0, 4, 0)
         });
         item.Children.Add(new TextBlock { Text = label, FontSize = 11 });
-        Legend.Children.Add(item);
+        AddLegendItem(item, label);
     }
 
     private void RebuildTiles()
@@ -251,7 +252,7 @@ public partial class MainWindow : Window
         menu.Items.Add(save);
         MenuItem all = MenuCommand("분할 저장", "현재 분할 화면을 PNG 한 장으로 저장", () => SaveCapture(null));
         menu.Items.Add(all);
-        MenuItem split = new() { Header = "화면 분할" };
+        MenuItem split = new() { Header = "화면 분할", ToolTip = "1·4·16분할 선택" };
         foreach (int count in new[] { 1, 4, 16 })
         {
             MenuItem item = MenuCommand($"{count}분할", $"{count}분할로 전환", () =>
@@ -357,9 +358,13 @@ public partial class MainWindow : Window
     private void RefreshDay()
     {
         SyncCalendar();
-        DayLabel.Text = $"{day:yyyy-MM-dd}  UTC+09:00";
+        DayLabel.Text = $"{day:yyyy-MM-dd}";
+        DayLabel.ToolTip = "화면의 날짜와 시각은 UTC+09:00 기준입니다.";
         PreviousDay.IsEnabled = playback.RecordingDays.Any(date => date < day);
         NextDay.IsEnabled = playback.RecordingDays.Any(date => date > day);
+        FeedPreviousDay.IsEnabled = PreviousDay.IsEnabled;
+        FeedNextDay.IsEnabled = NextDay.IsEnabled;
+        FeedDayLabel.Text = $"{day:yyyy-MM-dd}";
         RefreshScope();
         RequestAnalysisRefresh();
     }
@@ -389,7 +394,12 @@ public partial class MainWindow : Window
         var candidates = ReadNumber((Button)sender) < 0 ? days.Reverse().Where(date => date < day) : days.Where(date => date > day);
         DateOnly date = candidates.FirstOrDefault();
         if (date != default)
+        {
             MoveToDay(date);
+            // In the feed, jump to the first recording of the new day instead of leaving it at midnight.
+            if (FeedPanel.Visibility == Visibility.Visible)
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RevealFeedTime);
+        }
     }
 
     private void MoveToDay(DateOnly target)
@@ -498,8 +508,10 @@ public partial class MainWindow : Window
 
     private void RefreshViewport()
     {
-        TimelineStart.Text = viewStart.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-        TimelineEnd.Text = viewEnd.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        // Seconds appear only when the visible range needs them; the tooltip keeps full precision.
+        string endpoint = viewStart.Second == 0 && viewEnd.Second == 0 ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd HH:mm:ss";
+        TimelineStart.Text = viewStart.ToString(endpoint, CultureInfo.InvariantCulture);
+        TimelineEnd.Text = viewEnd.ToString(endpoint, CultureInfo.InvariantCulture);
         TimelineStart.ToolTip = $"시작 {viewStart:yyyy-MM-dd HH:mm:ss.fff zzz}";
         TimelineEnd.ToolTip = $"끝 {viewEnd:yyyy-MM-dd HH:mm:ss.fff zzz}";
         bool hasRecordings = playback.RecordingDays.Count > 0;
@@ -571,7 +583,7 @@ public partial class MainWindow : Window
             playbackTimer.Stop();
         }
         string action = value ? "일시정지" : "재생";
-        PlayButton.ToolTip = action;
+        PlayButton.ToolTip = $"{action} (Space)";
         AutomationProperties.SetName(PlayButton, action);
         PlayGlyph.Data = (Geometry)FindResource(value ? "PauseIcon" : "PlayIcon");
     }
@@ -667,7 +679,7 @@ public partial class MainWindow : Window
         jobs.Enqueue(selectedCamera);
         JobsTab.IsSelected = true;
         RefreshJobs(jobs.Jobs.Max(job => job.Id));
-        Status.Text = "작업 등록";
+        Status.Text = "작업 1건 등록";
     }
 
     private void RefreshJobs(int? selectedId = null)
@@ -711,9 +723,11 @@ public partial class MainWindow : Window
 
     private void SetToolbarJobAction(bool resume, string? description = null)
     {
-        string action = resume ? "작업 재개" : "작업 일시정지";
+        string action = resume ? "작업 재개" : "작업 정지";
         AutomationProperties.SetName(ToolbarJob, action);
-        ToolbarJob.ToolTip = description is null ? action : $"{action} · {description}";
+        ToolbarJobText.Text = action;
+        string scope = resume ? "멈춘 분석 작업을 이어서 처리합니다." : "분석 작업을 멈춥니다. 영상 재생과는 별개입니다.";
+        ToolbarJob.ToolTip = description is null ? scope : $"{scope}\n{description}";
         ToolbarJobGlyph.Data = (Geometry)FindResource(resume ? "PlayIcon" : "PauseIcon");
     }
 
@@ -799,9 +813,21 @@ public partial class MainWindow : Window
                 results.AddTag(frame, dialog.TagName, dialog.Note);
                 EventsTab.IsSelected = true;
                 RefreshScope();
-                Status.Text = "태그 저장";
+                Status.Text = "태그 1건 저장";
             });
         }
+    }
+
+    private void TagSelected(object sender, RoutedEventArgs e)
+    {
+        var tile = cameraTiles.First(tile => tile.Camera == selectedCamera);
+        if (tile.CurrentFrame?.HasVideo != true)
+        {
+            Status.Text = "영상 없음";
+            Status.ToolTip = "태그는 영상이 보이는 시점에 저장합니다. 녹화가 있는 시각으로 이동하세요.";
+            return;
+        }
+        AddTag(tile);
     }
 
     private void SaveSelected(object sender, RoutedEventArgs e) =>
@@ -838,11 +864,12 @@ public partial class MainWindow : Window
         {
             using FileStream file = File.Create(path.FileName);
             WriteCapture(file, targets, frames, columns, rows, cellWidth, cellHeight, dialog.IncludeOverlays);
-            Status.Text = "화면 저장";
+            Status.Text = "화면 저장됨";
+            Status.ToolTip = path.FileName;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            MessageBox.Show(this, ex.Message, "저장 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, ErrorText.Describe(ex), "저장 오류", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
