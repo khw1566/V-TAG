@@ -40,6 +40,23 @@
  <Geometry x:Key="OpenResultsIcon">M2,12 V4 H7 L9,6 H14 L12,13 H2 L4,8 H11</Geometry>
  <Geometry x:Key="StartAnalysisIcon">M6,2 H2 V6 M10,2 H14 V6 M2,10 V14 H6 M14,10 V14 H10 M6,5 L11,8 L6,11 Z</Geometry>
  <Geometry x:Key="SearchEventsIcon">M10,6 A4,4 0 1 1 2,6 A4,4 0 1 1 10,6 M9,9 L14,14</Geometry>
+ <!-- 글자 버튼을 아이콘으로 바꾼 동작. 16×16 격자, 선 1.3px, 기존 아이콘과 같은 선 아이콘 -->
+ <Geometry x:Key="ProjectIcon">M8,2 L14,5 L8,8 L2,5 Z M2,8 L8,11 L14,8 M2,11 L8,14 L14,11</Geometry>
+ <Geometry x:Key="FolderImportIcon">M2,3 H6 L7.5,4.5 H14 V13 H2 Z M8,6.5 V11 M5.75,8.75 H10.25</Geometry>
+ <Geometry x:Key="CameraIcon">M2,4 H10.5 V12 H2 Z M10.5,7 L14,5 V11 L10.5,9</Geometry>
+ <Geometry x:Key="StopIcon">M4,4 H12 V12 H4 Z</Geometry>
+ <Geometry x:Key="BatchAnalysisIcon">M4.5,5 H14 V14 H4.5 Z M2,11.5 V2.5 H11.5 M7.5,7.5 L11,9.5 L7.5,11.5 Z</Geometry>
+ <Geometry x:Key="FeedIcon">M1.5,8 H4.5 L6.5,3 L9.5,13 L11.5,8 H14.5</Geometry>
+ <Geometry x:Key="PanelCloseIcon">M2,2 H14 V14 H2 Z M10,2 V14 M5,6 L7,8 L5,10</Geometry>
+ <Geometry x:Key="PanelOpenIcon">M2,2 H14 V14 H2 Z M10,2 V14 M7,6 L5,8 L7,10</Geometry>
+ <Geometry x:Key="PreviousRecordingIcon">M4,3 V13 M12,3 L6,8 L12,13 Z</Geometry>
+ <Geometry x:Key="NextRecordingIcon">M12,3 V13 M4,3 L10,8 L4,13 Z</Geometry>
+ <Geometry x:Key="FitIcon">M2,3 V13 M14,3 V13 M4.5,8 H11.5 M6.5,6 L4.5,8 L6.5,10 M9.5,6 L11.5,8 L9.5,10</Geometry>
+ <Geometry x:Key="PriorityUpIcon">M8,14 V3 M4,7 L8,3 L12,7</Geometry>
+ <Geometry x:Key="PriorityDownIcon">M8,2 V13 M4,9 L8,13 L12,9</Geometry>
+ <Geometry x:Key="ClearHistoryIcon">M2,4 H11 M2,8 H8 M2,12 H6 M9.5,10 L13.5,14 M13.5,10 L9.5,14</Geometry>
+ <Geometry x:Key="FilterIcon">M2,4 H14 M4.5,8 H11.5 M7,12 H9</Geometry>
+ <Geometry x:Key="RefreshIcon">M13,8 A5,5 0 1 1 11.5,4.5 M12,1.5 V4.75 H8.75</Geometry>
  <Style x:Key="FocusRing">
   <Setter Property="Control.Template">
    <Setter.Value>

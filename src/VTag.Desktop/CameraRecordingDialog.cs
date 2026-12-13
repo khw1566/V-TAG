@@ -28,7 +28,7 @@ internal sealed class CameraRecordingDialog : InputDialog
         ("즉시", "기본 분석 직후 속성을 분석합니다."));
     private readonly TextBlock deviceState = new() { Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock validation = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly Button refresh = new() { Content = "새로 고침", ToolTip = "연결된 Windows 카메라를 다시 검색합니다." };
+    private readonly Button refresh = new() { Style = (Style)Application.Current.FindResource("IconButton") };
     private bool loading;
     private bool closed;
 
@@ -80,6 +80,7 @@ internal sealed class CameraRecordingDialog : InputDialog
         AddHeading("영상 입력");
         DockPanel devices = new();
         refresh.Margin = new Thickness(6, 0, 0, 0);
+        IconContent.SetIcon(refresh, "RefreshIcon", "새로 고침", "연결된 Windows 카메라를 다시 검색합니다.");
         DockPanel.SetDock(refresh, Dock.Right);
         devices.Children.Add(refresh);
         devices.Children.Add(input);

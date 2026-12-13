@@ -711,8 +711,7 @@ public partial class MainWindow : Window
         DemoJob? selected = Queue.SelectedItem as DemoJob;
         DemoJob? running = jobs.Jobs.FirstOrDefault(job => job.State == JobState.Running);
         string action = selected?.State == JobState.Paused ? "재개" : "일시정지";
-        QueuePause.Content = action;
-        QueuePause.ToolTip = action;
+        IconContent.SetIcon(QueuePause, action == "재개" ? "PlayIcon" : "PauseIcon", action, "선택 작업을 일시정지하거나 재개");
         QueuePause.IsEnabled = selected?.State is JobState.Running or JobState.Paused or JobState.Waiting;
         PriorityUp.IsEnabled = selected is { Priority: < 9, State: not JobState.Done };
         PriorityDown.IsEnabled = selected is { Priority: > 1, State: not JobState.Done };

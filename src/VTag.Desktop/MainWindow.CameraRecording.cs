@@ -58,9 +58,7 @@ public partial class MainWindow
             }
         };
         previewTimer.Start();
-        CaptureButton.Content = "녹화 중지";
-        CaptureButton.ToolTip = "현재 녹화 파일을 저장한 뒤 녹화를 중지합니다.";
-        AutomationProperties.SetName(CaptureButton, "녹화 중지");
+        IconContent.SetIcon(CaptureButton, "StopIcon", "녹화 중지", "현재 녹화 파일을 저장한 뒤 녹화를 중지합니다.");
         SetCameraState("연결 중", selection.Device.Name);
         try
         {
@@ -75,9 +73,7 @@ public partial class MainWindow
             UpdateLiveTile();
             cameraRecording = null;
             stopCamera = null;
-            CaptureButton.Content = "카메라 녹화";
-            CaptureButton.ToolTip = "USB 웹캠 또는 내장 카메라 녹화 및 주기 분석 설정";
-            AutomationProperties.SetName(CaptureButton, "카메라 녹화");
+            IconContent.SetIcon(CaptureButton, "CameraIcon", "카메라 녹화", "USB 웹캠 또는 내장 카메라 녹화 및 주기 분석 설정");
             CaptureButton.IsEnabled = true;
         }
     }

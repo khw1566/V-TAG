@@ -163,10 +163,9 @@ public partial class MainWindow
         var job = (RealJobList.SelectedItem as DeviceJobRow)?.Job;
         bool resume = job is { DetailPaused: true } or { PauseRequested: true } or { State: State.Paused or State.WaitingForInput };
         bool control = job is not null && (resume || job.State is State.Running or State.Queued || job.PendingDetails > 0);
-        RealJobToggle.Content = resume ? "재개" : "일시정지";
         string description = resume ? "선택 작업의 기본·상세 분석을 재개"
             : "현재 구간 또는 객체 저장 뒤 기본·상세 분석을 일시정지";
-        RealJobToggle.ToolTip = description;
+        IconContent.SetIcon(RealJobToggle, resume ? "PlayIcon" : "PauseIcon", resume ? "재개" : "일시정지", description);
         SetToolbarJobAction(resume, description);
         RealJobToggle.IsEnabled = ToolbarJob.IsEnabled = RealPriorityUp.IsEnabled = RealPriorityDown.IsEnabled = control;
         RealJobRun.IsEnabled = job is { DetailPaused: false } &&

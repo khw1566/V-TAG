@@ -955,7 +955,7 @@ internal static class Program
             Wait(() => store.GetJobs().Single(item => item.JobId == queued.JobId).Priority == 6, "Priority changes in the database");
             Click("RealJobToggle");
             Wait(() => store.GetJobs().Single(item => item.JobId == queued.JobId) is
-                { State: VTag.Storage.JobState.Paused, DetailPaused: true } && Equals(toggle.Content, "재개"),
+                { State: VTag.Storage.JobState.Paused, DetailPaused: true } && AutomationProperties.GetName(toggle) == "재개",
                 "GUI pause blocks both stages");
             Click("RealJobToggle");
             Wait(() => store.GetJobs().Single(item => item.JobId == queued.JobId) is
@@ -1197,7 +1197,7 @@ internal static class Program
                 ? ProjectStore.OpenReadOnly(project.DefaultAnalysisDatabase).GetJobs() : [];
             Wait(() => project.VideosFor(target).Any(video => project.AnalysisFor(video) is not null) && ReadJobs().Count > 0,
                 "A closed camera segment is registered and queued while recording continues", TimeSpan.FromSeconds(20));
-            Check(Equals(record.Content, "녹화 중지") && status.Text == "녹화 중" && record.ActualWidth > 0,
+            Check(AutomationProperties.GetName(record) == "녹화 중지" && status.Text == "녹화 중" && record.ActualWidth > 0,
                 "The narrow window shows the recording state and stop action");
             Check(ReadJobs().All(job => job.Priority == 8 && job.Options.DetailMode == DetailMode.Immediate),
                 "Camera jobs use the selected priority and detail mode");

@@ -59,9 +59,10 @@ public partial class MainWindow
         SingleLayout.Visibility = QuadLayout.Visibility = GridLayout.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
         RestoreLayout.Visibility = !show && previousLayout.HasValue ? Visibility.Visible : Visibility.Collapsed;
         CancelReads();
-        FeedToggle.Content = show ? "영상" : "피드";
-        FeedToggle.ToolTip = show ? "영상 분할 화면으로 돌아갑니다." : "카메라별 이벤트 피드를 엽니다.";
-        AutomationProperties.SetName(FeedToggle, (string)FeedToggle.Content);
+        if (show)
+            IconContent.SetIcon(FeedToggle, "QuadIcon", "영상", "영상 분할 화면으로 돌아갑니다.");
+        else
+            IconContent.SetIcon(FeedToggle, "FeedIcon", "피드", "카메라별 이벤트 피드를 엽니다.");
         if (!show)
         {
             if (!sidebarCollapsedByWidth && !sidebarCollapsedByUser)
@@ -102,7 +103,7 @@ public partial class MainWindow
         SidebarPanel.Visibility = SidebarSplitter.Visibility = Visibility.Collapsed;
         SidebarColumn.MinWidth = SplitterColumn.MinWidth = 0;
         SidebarColumn.Width = SplitterColumn.Width = new GridLength(0);
-        SidebarToggle.Content = "패널 열기";
+        IconContent.SetIcon(SidebarToggle, "PanelOpenIcon", "패널 열기", "세부 패널을 다시 펼칩니다.");
     }
 
     private void RestoreFeedSidebar()
@@ -113,7 +114,7 @@ public partial class MainWindow
         SidebarColumn.Width = width;
         SplitterColumn.Width = new GridLength(8);
         SidebarPanel.Visibility = SidebarSplitter.Visibility = Visibility.Visible;
-        SidebarToggle.Content = "패널 접기";
+        IconContent.SetIcon(SidebarToggle, "PanelCloseIcon", "패널 접기", "세부 패널을 접습니다. 좁은 창에서는 자동으로 접힙니다.");
         expandedSidebar = null;
         sidebarCollapsedByWidth = sidebarCollapsedByUser = false;
     }

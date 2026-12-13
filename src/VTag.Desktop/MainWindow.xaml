@@ -17,8 +17,17 @@
      <TextBlock x:Name="ProjectLabel" Text="영상 프로젝트" MaxWidth="122" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Muted}"/>
     </StackPanel>
     <WrapPanel VerticalAlignment="Center">
-     <Button x:Name="ProjectButton" Content="프로젝트" ToolTip="영상 프로젝트를 만들거나 엽니다." Click="ShowProjectMenu" Margin="0,0,5,3"/>
-     <Button x:Name="FolderImportButton" Content="폴더 등록" ToolTip="선택 카메라에 폴더의 영상을 일괄 등록합니다." Click="ImportFolder" Margin="0,0,5,3"/>
+     <Button x:Name="ProjectButton" AutomationProperties.Name="프로젝트" ToolTip="영상 프로젝트를 만들거나 엽니다."
+             Style="{StaticResource IconLabelButton}" Click="ShowProjectMenu" Margin="0,0,5,3">
+      <StackPanel Orientation="Horizontal">
+       <Path Style="{StaticResource Icon}" Data="{StaticResource ProjectIcon}"/>
+       <TextBlock Text="프로젝트" Style="{StaticResource IconLabel}"/>
+      </StackPanel>
+     </Button>
+     <Button x:Name="FolderImportButton" AutomationProperties.Name="폴더 등록" ToolTip="폴더 등록 · 선택 카메라에 폴더의 영상을 일괄 등록합니다."
+             Style="{StaticResource IconButton}" Click="ImportFolder" Margin="0,0,5,3">
+      <Path Style="{StaticResource Icon}" Data="{StaticResource FolderImportIcon}"/>
+     </Button>
      <Button x:Name="ImportButton" AutomationProperties.Name="영상 등록" ToolTip="선택 카메라에 녹화 파일을 추가합니다."
              Style="{StaticResource IconLabelButton}" Click="ImportVideos" Margin="0,0,5,3">
       <StackPanel Orientation="Horizontal">
@@ -26,8 +35,10 @@
        <TextBlock Text="영상 등록" Style="{StaticResource IconLabel}"/>
       </StackPanel>
      </Button>
-     <Button x:Name="CaptureButton" Content="카메라 녹화" AutomationProperties.Name="카메라 녹화"
-             ToolTip="USB 웹캠 또는 내장 카메라 녹화 및 주기 분석 설정" Click="ToggleCameraRecording" Margin="0,0,5,3"/>
+     <Button x:Name="CaptureButton" AutomationProperties.Name="카메라 녹화" Style="{StaticResource IconButton}"
+             ToolTip="카메라 녹화 · USB 웹캠 또는 내장 카메라 녹화 및 주기 분석 설정" Click="ToggleCameraRecording" Margin="0,0,5,3">
+      <Path Style="{StaticResource Icon}" Data="{StaticResource CameraIcon}"/>
+     </Button>
      <Border x:Name="FileGroupDivider" Style="{StaticResource ToolbarDivider}"/>
      <Button x:Name="AnalysisOpenButton" AutomationProperties.Name="결과 열기" ToolTip="결과 열기 · 저장된 분석 결과 DB와 실행을 불러옵니다."
              Style="{StaticResource IconButton}" Click="OpenAnalysis" Margin="0,0,5,3">
@@ -40,8 +51,10 @@
        <TextBlock Text="분석 시작" Style="{StaticResource IconLabel}"/>
       </StackPanel>
      </Button>
-     <Button x:Name="BatchAnalysisButton" Content="일괄 분석" ToolTip="모든 카메라에 등록된 영상을 한꺼번에 분석합니다."
-             Click="StartBatchAnalysis" Margin="0,0,5,3"/>
+     <Button x:Name="BatchAnalysisButton" AutomationProperties.Name="일괄 분석" ToolTip="일괄 분석 · 모든 카메라에 등록된 영상을 한꺼번에 분석합니다."
+             Style="{StaticResource IconButton}" Click="StartBatchAnalysis" Margin="0,0,5,3">
+      <Path Style="{StaticResource Icon}" Data="{StaticResource BatchAnalysisIcon}"/>
+     </Button>
      <Button x:Name="ToolbarJob" AutomationProperties.Name="작업 정지" ToolTip="분석 작업 정지. 영상 재생과는 별개입니다."
              Style="{StaticResource IconLabelButton}" Click="ToggleJob" Margin="0,0,5,3">
       <StackPanel Orientation="Horizontal">
@@ -50,14 +63,17 @@
       </StackPanel>
      </Button>
      <Border Style="{StaticResource ToolbarDivider}"/>
-     <Button x:Name="FeedToggle" Content="피드" AutomationProperties.Name="피드" ToolTip="카메라별 이벤트 피드를 엽니다." Click="ToggleFeed" Margin="0,0,5,3"/>
+     <Button x:Name="FeedToggle" AutomationProperties.Name="피드" ToolTip="피드 · 카메라별 이벤트 피드를 엽니다."
+             Style="{StaticResource IconButton}" Click="ToggleFeed" Margin="0,0,5,3">
+      <Path Style="{StaticResource Icon}" Data="{StaticResource FeedIcon}"/>
+     </Button>
      <Button AutomationProperties.Name="이벤트 검색" ToolTip="이벤트 검색 (Ctrl+F)" Style="{StaticResource IconButton}" Click="OpenEvents" Margin="0,0,5,3">
       <Path Style="{StaticResource Icon}" Data="{StaticResource SearchEventsIcon}"/>
      </Button>
      <Button ToolTip="화면 저장 (Ctrl+S)" AutomationProperties.Name="화면 저장" Style="{StaticResource IconButton}" Click="SaveSelected" Margin="0,0,5,3">
       <Path Style="{StaticResource Icon}" Data="{StaticResource SaveIcon}"/>
      </Button>
-     <Button ToolTip="설정" Style="{StaticResource IconButton}" Click="OpenSettings" Margin="0,0,5,3">
+     <Button ToolTip="설정" AutomationProperties.Name="설정" Style="{StaticResource IconButton}" Click="OpenSettings" Margin="0,0,5,3">
       <Path Style="{StaticResource Icon}" Data="{StaticResource SettingsIcon}"/>
      </Button>
     </WrapPanel>
@@ -76,7 +92,10 @@
     </Grid.RowDefinitions>
     <DockPanel LastChildFill="True" Margin="0,0,0,8">
      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-      <Button x:Name="SidebarToggle" Content="패널 접기" Click="ToggleSidebarByUser" ToolTip="세부 패널을 접거나 펼칩니다. 좁은 창에서는 자동으로 접힙니다." Margin="0,0,6,0"/>
+      <Button x:Name="SidebarToggle" AutomationProperties.Name="패널 접기" Style="{StaticResource IconButton}" Click="ToggleSidebarByUser"
+              ToolTip="패널 접기 · 세부 패널을 접습니다. 좁은 창에서는 자동으로 접힙니다." Margin="0,0,6,0">
+       <Path Style="{StaticResource Icon}" Data="{StaticResource PanelCloseIcon}"/>
+      </Button>
       <Button x:Name="RestoreLayout" Visibility="Collapsed" ToolTip="분할 복원" Style="{StaticResource IconButton}"
               Click="RestoreView" Margin="0,0,6,0"><Path Style="{StaticResource Icon}" Data="{StaticResource ReturnIcon}"/></Button>
       <Button x:Name="SingleLayout" ToolTip="1분할" Style="{StaticResource IconButton}" Click="SelectLayout" Tag="1">
@@ -109,8 +128,10 @@
               AutomationProperties.Name="다음 날짜" ToolTip="다음 날짜 · 녹화가 있는 뒤 날짜의 피드 (Ctrl+PageDown)">
        <Path Style="{StaticResource Icon}" Data="{StaticResource NextIcon}"/>
       </Button>
-      <Button x:Name="FeedFit" Content="전체 시간" DockPanel.Dock="Right" Click="FitFeedDay" Margin="6,0,0,0"
-              ToolTip="전체 시간 · 하루 전체를 한 화면에 표시 (Ctrl+0)"/>
+      <Button x:Name="FeedFit" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Click="FitFeedDay" Margin="4,0,0,0"
+              AutomationProperties.Name="전체 시간" ToolTip="전체 시간 · 하루 전체를 한 화면에 표시 (Ctrl+0)">
+       <Path Style="{StaticResource Icon}" Data="{StaticResource FitIcon}"/>
+      </Button>
       <Button x:Name="FeedZoomIn" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Click="ZoomFeed" Tag="1" Margin="4,0,0,0"
               AutomationProperties.Name="피드 확대" ToolTip="피드 확대 · 좁은 시간 범위를 자세히 표시 (Ctrl++ 또는 Ctrl+휠)">
        <Path Style="{StaticResource Icon}" Data="{StaticResource ZoomInIcon}"/>
@@ -167,12 +188,18 @@
      </Button>
      <Button x:Name="PreviousRecording" AutomationProperties.Name="이전 녹화"
              ToolTip="이전 녹화 · 선택 카메라의 이전 녹화 시작으로 이동. 전체 합계가 켜져 있으면 모든 카메라를 검색합니다."
-             Content="이전 녹화" Click="MoveRecording" Margin="0,0,4,3"/>
+             Style="{StaticResource IconButton}" Click="MoveRecording" Margin="0,0,0,3">
+      <Path Style="{StaticResource Icon}" Data="{StaticResource PreviousRecordingIcon}"/>
+     </Button>
      <Button x:Name="NextRecording" AutomationProperties.Name="다음 녹화"
              ToolTip="다음 녹화 · 선택 카메라의 다음 녹화 시작으로 이동. 전체 합계가 켜져 있으면 모든 카메라를 검색합니다."
-             Content="다음 녹화" Click="MoveRecording" Margin="0,0,8,3"/>
-     <Button x:Name="FitRecording" Content="녹화 맞춤" IsEnabled="False" Click="FitCurrentRecording"
-             ToolTip="현재 녹화의 시작과 끝을 시간축에 맞춥니다." Margin="0,0,8,3"/>
+             Style="{StaticResource IconButton}" Click="MoveRecording" Margin="0,0,0,3">
+      <Path Style="{StaticResource Icon}" Data="{StaticResource NextRecordingIcon}"/>
+     </Button>
+     <Button x:Name="FitRecording" IsEnabled="False" Click="FitCurrentRecording" Style="{StaticResource IconButton}"
+             AutomationProperties.Name="녹화 맞춤" ToolTip="녹화 맞춤 · 현재 녹화의 시작과 끝을 시간축에 맞춥니다." Margin="0,0,12,3">
+      <Path Style="{StaticResource Icon}" Data="{StaticResource FitIcon}"/>
+     </Button>
      <CheckBox x:Name="AllCameras" Content="전체 합계" ToolTip="녹화 이동, 이벤트, 그래프 및 CSV에 모든 카메라 적용"
                VerticalAlignment="Center" Checked="ScopeChanged" Unchecked="ScopeChanged" Margin="0,0,0,3"/>
     </WrapPanel>
@@ -243,15 +270,26 @@
           </ListBox.ItemTemplate>
          </ListBox>
          <WrapPanel Margin="0,7,0,0">
-          <Button x:Name="RealJobRun" Content="실행" ToolTip="선택 작업이 있는 대기열의 워커 시작"
-                  Click="RunRealJob" Margin="0,0,4,4" IsEnabled="False"/>
-          <Button x:Name="RealJobToggle" Content="일시정지" ToolTip="선택 작업의 분석을 일시정지하거나 재개" Click="ChangeRealJob" Margin="0,0,4,4" IsEnabled="False"/>
-          <Button x:Name="RealPriorityUp" Content="상향" ToolTip="선택 작업의 기본·상세 우선순위 올리기"
-                  Click="ChangeRealJob" Margin="0,0,4,4" IsEnabled="False"/>
-          <Button x:Name="RealPriorityDown" Content="하향" ToolTip="선택 작업의 기본·상세 우선순위 내리기"
-                  Click="ChangeRealJob" Margin="0,0,0,4" IsEnabled="False"/>
-          <Button x:Name="ClearRealHistory" Content="기록 정리" ToolTip="완료·실패한 작업을 목록에서 일괄 제거"
-                  Click="ClearJobHistory" Margin="4,0,0,4" IsEnabled="False"/>
+          <Button x:Name="RealJobRun" AutomationProperties.Name="실행" ToolTip="실행 · 선택 작업이 있는 대기열의 워커 시작"
+                  Style="{StaticResource IconButton}" Click="RunRealJob" Margin="0,0,4,4" IsEnabled="False">
+           <Path Style="{StaticResource Icon}" Data="{StaticResource PlayIcon}"/>
+          </Button>
+          <Button x:Name="RealJobToggle" AutomationProperties.Name="일시정지" ToolTip="일시정지 · 선택 작업의 분석을 일시정지하거나 재개"
+                  Style="{StaticResource IconButton}" Click="ChangeRealJob" Margin="0,0,4,4" IsEnabled="False">
+           <Path Style="{StaticResource Icon}" Data="{StaticResource PauseIcon}"/>
+          </Button>
+          <Button x:Name="RealPriorityUp" AutomationProperties.Name="상향" ToolTip="상향 · 선택 작업의 기본·상세 우선순위 올리기"
+                  Style="{StaticResource IconButton}" Click="ChangeRealJob" Margin="0,0,4,4" IsEnabled="False">
+           <Path Style="{StaticResource Icon}" Data="{StaticResource PriorityUpIcon}"/>
+          </Button>
+          <Button x:Name="RealPriorityDown" AutomationProperties.Name="하향" ToolTip="하향 · 선택 작업의 기본·상세 우선순위 내리기"
+                  Style="{StaticResource IconButton}" Click="ChangeRealJob" Margin="0,0,4,4" IsEnabled="False">
+           <Path Style="{StaticResource Icon}" Data="{StaticResource PriorityDownIcon}"/>
+          </Button>
+          <Button x:Name="ClearRealHistory" AutomationProperties.Name="기록 정리" ToolTip="기록 정리 · 완료·실패한 작업을 목록에서 일괄 제거"
+                  Style="{StaticResource IconButton}" Click="ClearJobHistory" Margin="0,0,0,4" IsEnabled="False">
+           <Path Style="{StaticResource Icon}" Data="{StaticResource ClearHistoryIcon}"/>
+          </Button>
          </WrapPanel>
         </StackPanel>
         <StackPanel x:Name="DemoJobPanel">
@@ -265,11 +303,22 @@
         <ListBox x:Name="Queue" DisplayMemberPath="Display" SelectionChanged="JobSelectionChanged"
                  AutomationProperties.Name="대기열" MaxHeight="210" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
         <WrapPanel Margin="0,8,0,0">
-         <Button x:Name="QueuePause" ToolTip="선택 작업을 일시정지하거나 재개" Click="ToggleJob" Margin="0,0,4,4"/>
-         <Button x:Name="PriorityUp" Content="상향" ToolTip="선택 작업 우선순위 상향" Click="ChangePriority" Tag="1" Margin="0,0,4,4"/>
-         <Button x:Name="PriorityDown" Content="하향" ToolTip="선택 작업 우선순위 하향" Click="ChangePriority" Tag="-1" Margin="0,0,4,4"/>
-         <Button x:Name="ClearDemoHistory" Content="기록 정리" ToolTip="완료한 작업을 목록에서 일괄 제거"
-                 Click="ClearJobHistory" Margin="0,0,0,4" IsEnabled="False"/>
+         <Button x:Name="QueuePause" AutomationProperties.Name="일시정지" ToolTip="일시정지 · 선택 작업을 일시정지하거나 재개"
+                 Style="{StaticResource IconButton}" Click="ToggleJob" Margin="0,0,4,4">
+          <Path Style="{StaticResource Icon}" Data="{StaticResource PauseIcon}"/>
+         </Button>
+         <Button x:Name="PriorityUp" AutomationProperties.Name="상향" ToolTip="상향 · 선택 작업 우선순위 상향"
+                 Style="{StaticResource IconButton}" Click="ChangePriority" Tag="1" Margin="0,0,4,4">
+          <Path Style="{StaticResource Icon}" Data="{StaticResource PriorityUpIcon}"/>
+         </Button>
+         <Button x:Name="PriorityDown" AutomationProperties.Name="하향" ToolTip="하향 · 선택 작업 우선순위 하향"
+                 Style="{StaticResource IconButton}" Click="ChangePriority" Tag="-1" Margin="0,0,4,4">
+          <Path Style="{StaticResource Icon}" Data="{StaticResource PriorityDownIcon}"/>
+         </Button>
+         <Button x:Name="ClearDemoHistory" AutomationProperties.Name="기록 정리" ToolTip="기록 정리 · 완료한 작업을 목록에서 일괄 제거"
+                 Style="{StaticResource IconButton}" Click="ClearJobHistory" Margin="0,0,0,4" IsEnabled="False">
+          <Path Style="{StaticResource Icon}" Data="{StaticResource ClearHistoryIcon}"/>
+         </Button>
         </WrapPanel>
         </StackPanel>
        </StackPanel>
@@ -284,8 +333,10 @@
         <TextBlock x:Name="ObjectCounts" ToolTip="현재 조회 범위에서 센 사람과 차량 수" Foreground="{StaticResource Muted}" Margin="0,0,0,14"/>
         <TextBlock Text="이벤트 검색" Style="{StaticResource SectionTitle}"/>
         <DockPanel>
-         <Button x:Name="EventFilterButton" DockPanel.Dock="Right" Content="필터" Margin="4,0,0,0"
-                 ToolTip="객체, 카메라, 시간, 이벤트와 검토 조건 지정" AutomationProperties.Name="이벤트 필터" Click="ToggleEventFilters"/>
+         <Button x:Name="EventFilterButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Margin="4,0,0,0"
+                 ToolTip="이벤트 필터 · 객체, 카메라, 시간, 이벤트와 검토 조건 지정" AutomationProperties.Name="이벤트 필터" Click="ToggleEventFilters">
+          <Path Style="{StaticResource Icon}" Data="{StaticResource FilterIcon}"/>
+         </Button>
          <TextBox x:Name="EventQuery" Padding="5" VerticalContentAlignment="Center"
                   ToolTip="이벤트 이름이나 메모 검색" AutomationProperties.Name="이벤트 검색" TextChanged="SearchEvents"/>
         </DockPanel>
@@ -376,14 +427,18 @@
        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
        <StackPanel>
         <DockPanel>
-         <Button x:Name="DetailSearchButton" Content="검색" DockPanel.Dock="Right" Margin="4,0,0,0"
-                 ToolTip="상세 결과를 조회하고 미분석 후보를 등록" Click="SearchDetails"/>
+         <Button x:Name="DetailSearchButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Margin="4,0,0,0"
+                 AutomationProperties.Name="검색" ToolTip="검색 · 상세 결과를 조회하고 미분석 후보를 등록" Click="SearchDetails">
+          <Path Style="{StaticResource Icon}" Data="{StaticResource SearchEventsIcon}"/>
+         </Button>
          <TextBox x:Name="DetailText" Padding="5" VerticalContentAlignment="Center" PreviewKeyDown="DetailTextKey"
                   AutomationProperties.Name="상세 검색" ToolTip="예: 빨간색 오토바이. 색상과 차종은 공백으로 구분합니다."/>
         </DockPanel>
         <WrapPanel Margin="0,7,0,0">
-         <Button x:Name="DetailFilterButton" Content="필터" Margin="0,0,4,4"
-                 AutomationProperties.Name="상세 필터" ToolTip="사람·차량, 카메라와 조회 시간 지정" Click="ToggleDetailFilters"/>
+         <Button x:Name="DetailFilterButton" Style="{StaticResource IconButton}" Margin="0,0,4,4"
+                 AutomationProperties.Name="상세 필터" ToolTip="상세 필터 · 사람·차량, 카메라와 조회 시간 지정" Click="ToggleDetailFilters">
+          <Path Style="{StaticResource Icon}" Data="{StaticResource FilterIcon}"/>
+         </Button>
          <Button x:Name="DetailStartButton" Content="상세 시작" IsEnabled="False" Margin="0,0,0,4"
                  ToolTip="선택한 카메라와 시간의 차량 캡처에서 차종과 색상을 분석" Click="StartVehicleDetails"/>
         </WrapPanel>
