@@ -1,0 +1,14 @@
+﻿{
+    "name":  "traffic-bal_new4",
+    "exit":  0,
+    "wall_s":  26.2,
+    "video_s":  180,
+    "speed_x":  6.87,
+    "worker_cpu_s":  104.4,
+    "ffmpeg_cpu_s":  53.3,
+    "avg_cpu_pct_of_machine":  75.2,
+    "peak_worker_mb":  493,
+    "peak_ffmpeg_mb":  161,
+    "status":  "1e9be247-2168-416c-bfc9-0a08b495b915 Completed 3/3 00:03:00/00:03:00 model=yolox-nano-416  |   camera=camA assignedGPU= detailPending=0 detailPaused=False",
+    "tables":  ""
+}

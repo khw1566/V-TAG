@@ -1,0 +1,7 @@
+{ "videoPath": "C:/Users/khw/Desktop/V-TAG/테스트용 영상 파일/저난이도 분석영상.mp4", "modelPath": "C:/Users/khw/Desktop/V-TAG/artifacts/V-TAG-20261204-win-x64/Models/yolox-nano-vtag.onnx", "cameraId": "easy-full", "modelVersion": "yolox-nano-416",
+  "recordedStart": "2026-12-01T09:00:00+09:00", "timeZoneId": "Korea Standard Time",
+  "requestedRange": { "start": "2026-12-01T09:00:00+09:00", "end": "2026-12-01T09:00:53+09:00" },
+  "segmentDuration": "00:00:30",
+  "modelWidth": 416, "modelHeight": 416, "cpuThreads": 2,
+  "motion": { "enabled": false, "dynamicInterval": "00:00:00.1" },
+  "tracking": { "lines": [{ "id": "line", "start": { "x": 0, "y": 216 }, "end": { "x": 768, "y": 216 } }] } }

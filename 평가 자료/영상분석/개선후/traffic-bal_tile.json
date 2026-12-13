@@ -1,0 +1,7 @@
+﻿{ "videoPath": "C:/Users/khw/AppData/Local/Temp/claude/b778c5e749231f81/6e19dfec-d60d-4238-8f27-0a970372b000/scratchpad/bench/traffic.mp4", "modelPath": "C:/Users/khw/Desktop/V-TAG/artifacts/V-TAG-20261204-win-x64/Models/yolox-nano-vtag.onnx", "cameraId": "camA", "modelVersion": "yolox-nano-416",
+  "recordedStart": "2026-12-01T09:00:00+09:00", "timeZoneId": "Korea Standard Time",
+  "segmentDuration": "00:01:00", "requestedRange": { "start": "2026-12-01T09:00:00+09:00", "end": "2026-12-01T09:03:00+09:00" },
+  "modelWidth": 416, "modelHeight": 416, "cpuThreads": 2, "tileColumns": 2, "tileRows": 2,
+  "motion": { "checkInterval": "00:00:00.125", "consecutiveChecks": 1, "changedFraction": 0.005, "staticInterval": "00:00:02" },
+  "tracking": { "lines": [{ "id": "line", "start": { "x": 0, "y": 650 }, "end": { "x": 1920, "y": 650 } }] } }
+

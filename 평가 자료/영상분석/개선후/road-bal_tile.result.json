@@ -1,0 +1,14 @@
+{
+    "name":  "road-bal_tile",
+    "exit":  0,
+    "wall_s":  39.8,
+    "video_s":  107,
+    "speed_x":  2.69,
+    "worker_cpu_s":  82.7,
+    "ffmpeg_cpu_s":  16.4,
+    "avg_cpu_pct_of_machine":  31.2,
+    "peak_worker_mb":  170,
+    "peak_ffmpeg_mb":  86,
+    "status":  "2115ef27-2325-4b7b-9cc8-c6cf54bb473f Completed 4/4 00:01:47/00:01:47 model=yolox-nano-416  |   camera=road-bal assignedGPU= detailPending=0 detailPaused=False",
+    "tables":  ""
+}

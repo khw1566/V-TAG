@@ -1,0 +1,7 @@
+{ "videoPath": "C:/Users/khw/Desktop/V-TAG/테스트용 영상 파일/도로변.mp4", "modelPath": "C:/Users/khw/Desktop/V-TAG/artifacts/V-TAG-20261204-win-x64/Models/yolox-nano-vtag.onnx", "cameraId": "road-bal", "modelVersion": "yolox-nano-416",
+  "recordedStart": "2026-12-01T09:00:00+09:00", "timeZoneId": "Korea Standard Time",
+  "requestedRange": { "start": "2026-12-01T09:00:00+09:00", "end": "2026-12-01T09:01:47+09:00" },
+  "segmentDuration": "00:00:30",
+  "modelWidth": 416, "modelHeight": 416, "cpuThreads": 2,
+  "motion": { "checkInterval": "00:00:00.125", "consecutiveChecks": 1, "changedFraction": 0.005, "staticInterval": "00:00:02" },
+  "tracking": { "lines": [{ "id": "line", "start": { "x": 0, "y": 360 }, "end": { "x": 1280, "y": 360 } }] } }

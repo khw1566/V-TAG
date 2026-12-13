@@ -1,0 +1,14 @@
+﻿{
+    "name":  "road-full_old",
+    "exit":  0,
+    "wall_s":  213.4,
+    "video_s":  107,
+    "speed_x":  0.5,
+    "worker_cpu_s":  237.4,
+    "ffmpeg_cpu_s":  139.9,
+    "avg_cpu_pct_of_machine":  22.1,
+    "peak_worker_mb":  190,
+    "peak_ffmpeg_mb":  73,
+    "status":  "1115f7cb-425a-424a-9af8-bad7933f95cd Completed 4/4 00:01:47/00:01:47 model=yolox-nano-416  |   camera=road-full assignedGPU= detailPending=0 detailPaused=False",
+    "tables":  ""
+}

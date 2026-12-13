@@ -1,0 +1,16 @@
+﻿{
+    "name":  "traffic-gui",
+    "exit":  null,
+    "wall_s":  584.4,
+    "video_s":  180,
+    "speed_x":  0.31,
+    "worker_cpu_s":  0,
+    "ffmpeg_cpu_s":  544.7,
+    "avg_cpu_pct_of_machine":  11.7,
+    "peak_worker_mb":  315,
+    "peak_ffmpeg_mb":  135,
+    "status":  "f3e7c8b8-82fb-4557-bf06-567eb0c976dd Completed 3/3 00:03:00/00:03:00 model=yolox-nano-416  |   camera=camA assignedGPU= detailPending=0 detailPaused=False",
+    "tables":  {
+
+               }
+}

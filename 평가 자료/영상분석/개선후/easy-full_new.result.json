@@ -1,0 +1,14 @@
+﻿{
+    "name":  "easy-full_new",
+    "exit":  0,
+    "wall_s":  12.7,
+    "video_s":  53.9,
+    "speed_x":  4.24,
+    "worker_cpu_s":  26.2,
+    "ffmpeg_cpu_s":  1.7,
+    "avg_cpu_pct_of_machine":  27.4,
+    "peak_worker_mb":  122,
+    "peak_ffmpeg_mb":  44,
+    "status":  "7500ca3a-2dd5-447a-8880-467fa7d866c7 Completed 2/2 00:00:53/00:00:53 model=yolox-nano-416  |   camera=easy-full assignedGPU= detailPending=0 detailPaused=False",
+    "tables":  ""
+}
