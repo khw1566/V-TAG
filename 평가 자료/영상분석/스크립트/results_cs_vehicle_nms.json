@@ -1,0 +1,136 @@
+{
+ "1x1": {
+  "vehicle": {
+   "tp": 1110,
+   "fp": 423,
+   "fn": 4847,
+   "precision": 0.724,
+   "recall": 0.186,
+   "f1": 0.296,
+   "ap50": 0.276
+  },
+  "person": {
+   "tp": 0,
+   "fp": 3,
+   "fn": 7,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "ap50": 0.0
+  },
+  "twowheel": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 68,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "ap50": 0.0
+  },
+  "size_recall": {
+   "L(>=96)": 0.373,
+   "M(32-96)": 0.207,
+   "S(<32px)": 0.0
+  },
+  "vehicle_threshold_sweep": {
+   "0.2": {
+    "precision": 0.597,
+    "recall": 0.25
+   },
+   "0.25": {
+    "precision": 0.659,
+    "recall": 0.219
+   },
+   "0.3": {
+    "precision": 0.724,
+    "recall": 0.186
+   },
+   "0.4": {
+    "precision": 0.833,
+    "recall": 0.131
+   },
+   "0.5": {
+    "precision": 0.957,
+    "recall": 0.086
+   }
+  },
+  "vehicle_class_confusion": {
+   "car->car": 916,
+   "truck->car": 111,
+   "truck->bus": 35,
+   "bus->bus": 20,
+   "truck->truck": 10,
+   "bus->car": 9,
+   "car->bus": 3,
+   "trailer->bus": 2
+  },
+  "ms_per_image_median": 29.9
+ },
+ "2x2": {
+  "vehicle": {
+   "tp": 2197,
+   "fp": 880,
+   "fn": 3760,
+   "precision": 0.714,
+   "recall": 0.369,
+   "f1": 0.486,
+   "ap50": 0.472
+  },
+  "person": {
+   "tp": 0,
+   "fp": 24,
+   "fn": 7,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "ap50": 0.001
+  },
+  "twowheel": {
+   "tp": 2,
+   "fp": 1,
+   "fn": 66,
+   "precision": 0.667,
+   "recall": 0.029,
+   "f1": 0.056,
+   "ap50": 0.022
+  },
+  "size_recall": {
+   "L(>=96)": 0.415,
+   "M(32-96)": 0.44,
+   "S(<32px)": 0.167
+  },
+  "vehicle_threshold_sweep": {
+   "0.2": {
+    "precision": 0.535,
+    "recall": 0.475
+   },
+   "0.25": {
+    "precision": 0.636,
+    "recall": 0.42
+   },
+   "0.3": {
+    "precision": 0.714,
+    "recall": 0.369
+   },
+   "0.4": {
+    "precision": 0.847,
+    "recall": 0.283
+   },
+   "0.5": {
+    "precision": 0.916,
+    "recall": 0.202
+   }
+  },
+  "vehicle_class_confusion": {
+   "car->car": 1759,
+   "truck->car": 172,
+   "truck->truck": 84,
+   "truck->bus": 65,
+   "bus->bus": 31,
+   "car->truck": 28,
+   "bus->car": 24,
+   "car->bus": 17
+  },
+  "ms_per_image_median": 120.4
+ }
+}
