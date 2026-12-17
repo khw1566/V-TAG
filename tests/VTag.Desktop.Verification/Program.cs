@@ -21,6 +21,69 @@ using FrameReference = VTag.Media.FrameReference;
 
 internal static class Program
 {
+    // An exception no handler expected is logged and shown; the app and its dispatcher keep running.
+    private static void VerifyFailureHandling(App app, string root)
+    {
+        app.InstallFailureHandlers();
+        StatusDetailDialog? shown = null;
+        bool offersLogs = false;
+        var closer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+        closer.Tick += (_, _) =>
+        {
+            if (Application.Current.Windows.OfType<StatusDetailDialog>().FirstOrDefault() is not { IsLoaded: true } dialog)
+                return;
+            closer.Stop();
+            shown = dialog;
+            try
+            {
+                var buttons = Descendants(dialog).OfType<Button>().ToArray();
+                var logs = buttons.SingleOrDefault(item => Equals(item.Content, "로그 폴더"));
+                offersLogs = logs is { ToolTip: string } && AutomationProperties.GetName(logs) == "로그 폴더 열기";
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        };
+        closer.Start();
+        bool after = false;
+        var frame = new DispatcherFrame();
+        Dispatcher.CurrentDispatcher.BeginInvoke(() => throw new InvalidOperationException("injected UI failure"));
+        // A timer keeps waking the outer frame; a one-off wake-up can be consumed by the dialog's nested loop.
+        var started = Stopwatch.StartNew();
+        var finish = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+        finish.Tick += (_, _) =>
+        {
+            bool closed = shown is not null && !Application.Current.Windows.OfType<StatusDetailDialog>().Any();
+            if (closed || started.Elapsed > TimeSpan.FromSeconds(15))
+            {
+                after = closed;
+                finish.Stop();
+                frame.Continue = false;
+            }
+        };
+        finish.Start();
+        Dispatcher.PushFrame(frame);
+        closer.Stop();
+        app.RemoveFailureHandlers();
+        Check(shown is not null && after, "An unexpected UI exception shows details and the dispatcher keeps running");
+        Check(offersLogs, "The failure dialog offers the log folder");
+        string log = File.ReadAllText(VTag.Media.AppLog.CurrentFile);
+        Check(log.Contains("Unhandled UI exception") && log.Contains("injected UI failure") && log.Contains("VerifyFailureHandling"),
+            "The failure, its message and stack trace are written to the log file");
+        Console.WriteLine("PASS unexpected UI exception keeps the app running and is logged.");
+
+        static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
+        {
+            foreach (var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
+            {
+                yield return child;
+                foreach (var nested in Descendants(child))
+                    yield return nested;
+            }
+        }
+    }
+
     [STAThread]
     private static void Main()
     {
@@ -29,6 +92,8 @@ internal static class Program
         // App.xaml opens a start window once the dispatcher runs. Point it at an empty temporary catalog so the
         // checks never open the user's own recordings.
         Environment.SetEnvironmentVariable("VTAG_RECORDING_CATALOG", Path.Combine(root, "startup", "recordings.json"));
+        // Failure checks write a log; keep it out of the user's own log folder.
+        Environment.SetEnvironmentVariable("VTAG_LOG_DIR", Path.Combine(root, "logs"));
         try
         {
             EventReportChecks.Verify(root);
@@ -303,6 +368,7 @@ internal static class Program
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.InitializeComponent();
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        VerifyFailureHandling(app, root);
         VerifyReviewImprovements(root, attached.Source, start);
         VerifyBatchQueue(root, attached.Source, media2);
         var image = Read(project.Locate(first, expected, crossing.Source)!, first, expected, crossing.Source);
@@ -914,6 +980,10 @@ internal static class Program
                     Field<ComboBox>("AnalysisPriority").SelectedIndex = 2;
                     Field<ComboBox>("AnalysisDetailMode").SelectedIndex = 1;
                     Field<ComboBox>("AnalysisExecution").SelectedIndex = 1;
+                    Check(dialog.Selections.All(item => item.TileGrid == 1), "Fine analysis starts off");
+                    Field<ComboBox>("AnalysisTiles").SelectedIndex = 1;
+                    Check(dialog.Selections.Length > 0 && dialog.Selections.All(item => item.TileGrid == 2),
+                        "Fine analysis selects a 2x2 tile grid");
                     var save = fields.OfType<Button>().Single(item => item.IsDefault);
                     Check(save.IsEnabled && Equals(save.Content, "대기열 추가"), "Valid queue options enable the labeled action");
                     if (Environment.GetEnvironmentVariable("VTAG_QUEUE_PREVIEW") is { Length: > 0 } path)
@@ -947,6 +1017,9 @@ internal static class Program
                 queued.TargetDuration == TimeSpan.FromSeconds(55) &&
                 queued.Options.ExcludedRanges.Sum(item => item.Duration.TotalSeconds) == 25,
                 "GUI options persist the corrected period, recurring exclusion, priority and detail mode");
+            Check(queued.Options.AnalyzerConfiguration is { } configuration &&
+                configuration.Contains("\"TileColumns\":2") && configuration.Contains("\"TileRows\":2"),
+                "Fine analysis reaches the worker as a 2x2 tile grid");
             var queue = (ListBox)window.FindName("RealJobList");
             var run = (Button)window.FindName("RealJobRun");
             var toggle = (Button)window.FindName("RealJobToggle");

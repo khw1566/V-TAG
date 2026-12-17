@@ -2,7 +2,18 @@ namespace VTag.Storage;
 
 internal static class SqliteSchema
 {
-    internal const int Version = 5;
+    internal const int Version = 6;
+    // Disposal record for captured images: when, which recorded-time cutoff, how many files and bytes.
+    internal const string CapturePurges = """
+        CREATE TABLE IF NOT EXISTS capture_purges (
+            sequence INTEGER PRIMARY KEY,
+            purged_ticks INTEGER NOT NULL,
+            cutoff_ticks INTEGER,
+            reason TEXT NOT NULL,
+            file_count INTEGER NOT NULL,
+            byte_count INTEGER NOT NULL
+        );
+        """;
     internal const string DetailScheduling = """
         ALTER TABLE jobs ADD COLUMN detail_paused INTEGER NOT NULL DEFAULT 0;
         UPDATE jobs SET detail_paused = 1 WHERE state = 'Paused' OR pause_requested = 1;

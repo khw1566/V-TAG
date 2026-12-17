@@ -80,6 +80,7 @@ public sealed class AnalysisWorker
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfDiskLow();
             var output = await analyzer.AnalyzeAsync(claim.Work, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             committing = true;
@@ -103,6 +104,9 @@ public sealed class AnalysisWorker
                 AnalysisFailureKind.Gpu => SegmentFailure.Pause,
                 _ => SegmentFailure.Skip
             };
+            if (disposition != SegmentFailure.Retry)
+                AppLog.Warning($"job={claim.Work.JobId} camera={claim.Work.Options.CameraId} segment={claim.Work.Ordinal} " +
+                    $"{error.Kind} -> {disposition}: {error.Message}");
             store.Release(claim, disposition, error.Message);
         }
         catch (SqliteException error) when (error.SqliteErrorCode == 13)
@@ -123,5 +127,14 @@ public sealed class AnalysisWorker
             store.Release(claim, SegmentFailure.Pause, error.Message);
             throw;
         }
+    }
+
+    // Captures and results go next to the database; stop before the drive fills instead of failing mid-commit.
+    private void ThrowIfDiskLow()
+    {
+        if (DiskSpace.Free(store.DatabasePath) is long free && free < DiskSpace.RunMinimum)
+            throw new AnalysisFailureException(AnalysisFailureKind.StorageFull,
+                $"디스크 여유 공간이 {DiskSpace.Format(free)}로 {DiskSpace.Format(DiskSpace.RunMinimum)}보다 적어 분석을 일시정지했습니다. " +
+                "공간을 확보한 뒤 작업을 재개하세요.");
     }
 }

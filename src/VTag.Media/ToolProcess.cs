@@ -80,7 +80,11 @@ internal sealed class ToolProcess : IAsyncDisposable
         await WaitForExitAsync().ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (process.ExitCode != 0)
+        {
+            AppLog.Error($"{Path.GetFileName(process.StartInfo.FileName)} exited with code {process.ExitCode} ({error})",
+                diagnostics.ToString());
             throw new MediaException(error, $"FFmpeg tool exited with code {process.ExitCode}. {diagnostics}".TrimEnd());
+        }
     }
 
     public async ValueTask DisposeAsync()

@@ -34,6 +34,14 @@ public partial class MainWindow
             item.Click += (_, _) => ChooseProject(create);
             menu.Items.Add(item);
         }
+        if (realProject is not null)
+        {
+            menu.Items.Add(new Separator());
+            var captures = new MenuItem { Header = "캡처 관리",
+                ToolTip = "분석이 저장한 사람·차량 캡처의 보관 기간을 정하고 지난 캡처를 파기합니다." };
+            captures.Click += (_, _) => OpenCaptureRetention();
+            menu.Items.Add(captures);
+        }
         menu.IsOpen = true;
     }
 

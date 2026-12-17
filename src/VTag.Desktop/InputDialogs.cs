@@ -30,7 +30,11 @@ internal abstract class InputDialog : Window
         };
         confirm = new Button { Content = confirmLabel, IsDefault = true, MinWidth = 62, Margin = new Thickness(0, 0, 6, 0),
             ToolTip = "입력한 내용을 적용합니다. (Enter)" };
-        confirm.Click += (_, _) => DialogResult = true;
+        confirm.Click += (_, _) =>
+        {
+            if (Confirm())
+                DialogResult = true;
+        };
         actions.Children.Add(confirm);
         actions.Children.Add(new Button { Content = "취소", IsCancel = true, MinWidth = 62,
             ToolTip = "적용하지 않고 닫습니다. (Esc)" });
@@ -52,6 +56,9 @@ internal abstract class InputDialog : Window
         foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
             ExplainCaptions(child);
     }
+
+    /// <summary>Runs when the confirm button is pressed; false keeps the dialog open.</summary>
+    protected virtual bool Confirm() => true;
 
     protected void AllowSave(bool allowed) => confirm.IsEnabled = allowed;
     protected void SetConfirmLabel(string label) => confirm.Content = label;

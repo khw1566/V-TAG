@@ -226,7 +226,7 @@ public sealed class CpuYoloDetector : IFrameDetector, IDisposable
         foreach (var candidate in candidates.OrderByDescending(candidate => candidate.Score))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!kept.Any(other => other.Class == candidate.Class &&
+            if (!kept.Any(other => Family(other.Class) == Family(candidate.Class) &&
                 other.Box.IntersectionOverUnion(candidate.Box) > options.NmsIou))
                 kept.Add(candidate);
         }
@@ -234,6 +234,14 @@ public sealed class CpuYoloDetector : IFrameDetector, IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         return kept.AsReadOnly();
     }
+
+    // The COCO model often scores one road vehicle as car, bus and truck at once. Suppressing across these classes
+    // keeps the strongest box, so one vehicle is counted once; two-wheelers and people stay separate.
+    private static int Family(ObjectClass objectClass) => objectClass switch
+    {
+        ObjectClass.Car or ObjectClass.Bus or ObjectClass.Truck => -1,
+        _ => (int)objectClass
+    };
 
     private static ObjectClass? ToObjectClass(int id) => id switch
     {

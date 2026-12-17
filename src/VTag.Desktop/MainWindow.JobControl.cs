@@ -40,6 +40,8 @@ public partial class MainWindow
         };
         if (dialog.ShowDialog() != true || dialog.Selections.Length == 0)
             return;
+        if (!ConfirmDiskSpace(project.DefaultAnalysisDatabase, "분석"))
+            return;
 
         submittingJob = true;
         AnalysisButton.IsEnabled = BatchAnalysisButton.IsEnabled = false;
@@ -104,6 +106,8 @@ public partial class MainWindow
             DetailMode = selection.Detail,
             SegmentDuration = TimeSpan.FromSeconds(30),
             Motion = selection.Motion,
+            TileColumns = selection.TileGrid,
+            TileRows = selection.TileGrid,
             Tracking = selection.Tracking ?? project.TrackingFor(selection.Video)
         };
         var job = await Task.Run(async () =>
@@ -279,8 +283,24 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>Asks before starting work on a drive with less than <see cref="DiskSpace.StartMinimum"/> free.</summary>
+    private bool ConfirmDiskSpace(string path, string work)
+    {
+        if (DiskSpace.Free(path) is not long free || free >= DiskSpace.StartMinimum)
+            return true;
+        string target = work + ((work[^1] - '가') % 28 == 0 ? "를" : "을");
+        AppLog.Warning($"Low disk space before {work}: {DiskSpace.Format(free)} free at {Path.GetPathRoot(Path.GetFullPath(path))}");
+        var confirm = new ConfirmDialog("공간 부족",
+            $"{Path.GetPathRoot(Path.GetFullPath(path))} 드라이브의 여유 공간이 {DiskSpace.Format(free)}입니다. " +
+            $"{work} 중 {DiskSpace.Format(DiskSpace.RunMinimum)} 아래로 내려가면 {target} 멈춥니다. " +
+            $"캡처 관리에서 오래된 캡처를 지우거나 다른 드라이브를 쓰는 것이 좋습니다. 그래도 {target} 시작할까요?",
+            "계속") { Owner = this };
+        return confirm.ShowDialog() == true;
+    }
+
     private void ShowJobError(Exception error, bool reportDialog = true)
     {
+        AppLog.Error("Analysis job error", error);
         if (!windowClosed)
         {
             Status.Text = "분석 오류";

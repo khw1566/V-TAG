@@ -81,7 +81,10 @@ public partial class MainWindow : Window
         {
             jobTimer.Start();
             if (realProject is not null)
+            {
                 RefreshPosition();
+                StartCaptureRetention();
+            }
             RequestAnalysisRefresh();
         };
         Closing += FinishRecordingBeforeClose;
@@ -89,6 +92,7 @@ public partial class MainWindow : Window
         {
             playbackTimer.Stop();
             jobTimer.Stop();
+            retentionTimer?.Stop();
             windowClosed = true;
             CancelReads();
         };

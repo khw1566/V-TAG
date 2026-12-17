@@ -21,7 +21,7 @@ internal sealed record AnalysisBatchPlan(PlannedVideo[] Files, TimeSpan Excluded
 }
 internal sealed record AnalysisJobSelection(RegisteredVideo Video, TimeRange Range, RecurringExclusion[] Exclusions,
     string Model, int Width, int Height, int Priority, DetailMode Detail, bool StartNow, MotionOptions Motion,
-    PlannedVideo? Plan = null, TrackingOptions? Tracking = null, string? ClockVersion = null);
+    PlannedVideo? Plan = null, TrackingOptions? Tracking = null, string? ClockVersion = null, int TileGrid = 1);
 
 internal sealed class AnalysisJobDialog : InputDialog
 {
@@ -78,6 +78,10 @@ internal sealed class AnalysisJobDialog : InputDialog
         ("대기열 추가", "작업만 등록합니다. 작업 탭에서 실행합니다."));
     private readonly ComboBox sampling = Tips.Options(0, ("균형", "움직임이 있는 구간을 더 자주 검사합니다. 더 빠릅니다."),
         ("정밀", "움직임과 관계없이 초당 최대 10프레임을 검사합니다. 더 오래 걸립니다."));
+    // 2x2 tiles raised vehicle recall on the 1080p overhead set from 0.186 to 0.370 at about 2.7x real time
+    // on 720p (2026-12-04 measurement), so it stays an opt-in for cameras that see distant, small vehicles.
+    private readonly ComboBox tiles = Tips.Options(0, ("끄기", "영상 전체를 한 번에 검사합니다. 가장 빠릅니다."),
+        ("2×2 분할", "화면을 네 조각으로 나눠 각각 검사합니다. 멀리 있는 작은 차량과 사람을 더 찾지만 처리 시간이 약 3배 걸립니다."));
     internal AnalysisJobSelection[] Selections { get; private set; } = [];
 
     internal AnalysisJobDialog(RegisteredVideo[] videos, DateTimeOffset from, DateTimeOffset to,
@@ -118,6 +122,7 @@ internal sealed class AnalysisJobDialog : InputDialog
         priority.ToolTip = "대기열에서 처리하는 순서입니다. 등록한 뒤 대기열에서 더 세밀하게 조정할 수 있습니다.";
         detail.ToolTip = "기본 분석 뒤 바로 상세 분석하거나 상세 검색이 요청할 때 실행합니다.";
         execution.ToolTip = "바로 실행은 워커를 시작합니다. 대기열 추가는 작업을 등록합니다.";
+        tiles.ToolTip = "멀리 있는 작은 객체를 찾기 위해 화면을 나눠 검사합니다. 켜면 처리 시간이 약 3배 걸립니다.";
         sampling.ToolTip = "균형은 움직임을 기준으로 검사합니다. 정밀은 움직임과 관계없이 초당 최대 10프레임을 검사합니다.";
 
         // Everyday choices stay visible; the rest keeps its defaults until the section is opened.
@@ -145,7 +150,7 @@ internal sealed class AnalysisJobDialog : InputDialog
         files.ItemContainerStyle = rowStyle;
         AddField("대상 파일", files, more);
         AddPair(more, "우선순위", priority, "상세 분석", detail);
-        AddField("탐지 모드", sampling, more);
+        AddPair(more, "탐지 모드", sampling, "세밀 분석", tiles);
         AddField("ONNX 모델", model, more);
         var browse = new Button { Content = "모델 변경",
             ToolTip = "기본 모델 대신 호환되는 객체 탐지 ONNX 파일을 사용합니다.",
@@ -178,6 +183,7 @@ internal sealed class AnalysisJobDialog : InputDialog
         AutomationProperties.SetAutomationId(detail, "AnalysisDetailMode");
         AutomationProperties.SetAutomationId(execution, "AnalysisExecution");
         AutomationProperties.SetAutomationId(sampling, "AnalysisSampling");
+        AutomationProperties.SetAutomationId(tiles, "AnalysisTiles");
 
         foreach (var input in new[] { start, end, exclusions, size })
             input.TextChanged += (_, _) => Validate();
@@ -191,7 +197,7 @@ internal sealed class AnalysisJobDialog : InputDialog
             reset.IsEnabled = !builtIn && File.Exists(BuiltInModelPath);
             Validate();
         };
-        foreach (var input in new[] { video, priority, detail, execution, sampling })
+        foreach (var input in new[] { video, priority, detail, execution, sampling, tiles })
             input.SelectionChanged += (_, _) => Validate();
         Loaded += (_, _) => (selectedCameraId.HasValue ? (Control)start : video).Focus();
         Validate();
@@ -296,7 +302,8 @@ internal sealed class AnalysisJobDialog : InputDialog
         }
         var batch = cachedPlan.Value.Plan;
         int cameraCount = batch.Files.Select(file => file.Video.CameraId).Distinct().Count();
-        preview.Text = $"카메라 {cameraCount:N0}대 · {batch.Files.Length:N0}개 파일 · 분석 {Duration(batch.Duration)}\n제외 {Duration(batch.Excluded)} · 공백 {Duration(batch.Gap)}";
+        preview.Text = $"카메라 {cameraCount:N0}대 · {batch.Files.Length:N0}개 파일 · 분석 {Duration(batch.Duration)}\n제외 {Duration(batch.Excluded)} · 공백 {Duration(batch.Gap)}" +
+            (tiles.SelectedIndex == 1 ? " · 세밀 분석" : "");
         if (batch.Files.Length == 0)
             preview.Text += "\n이 기간에 분석할 녹화가 없습니다.";
         preview.ToolTip = "분석은 작업에 들어가는 파일별 시간의 합입니다. 제외와 공백은 카메라별 시간축을 합산합니다.";
@@ -316,7 +323,8 @@ internal sealed class AnalysisJobDialog : InputDialog
                     StaticInterval = TimeSpan.FromSeconds(2)
                 };
             Selections = batch.Files.Select(file => new AnalysisJobSelection(file.Video, range, excludes, modelPath, w, h, rank.Value,
-                detail.SelectedIndex == 1 ? DetailMode.Immediate : DetailMode.OnSearch, execution.SelectedIndex == 0, motion, file)).ToArray();
+                detail.SelectedIndex == 1 ? DetailMode.Immediate : DetailMode.OnSearch, execution.SelectedIndex == 0, motion, file,
+                TileGrid: tiles.SelectedIndex == 1 ? 2 : 1)).ToArray();
         }
         else if (batch.Files.Length > 0)
         {

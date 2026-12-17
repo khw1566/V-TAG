@@ -18,6 +18,7 @@ public sealed partial class ProjectStore
     private ProjectStore(SqliteConnectionStringBuilder options)
     {
         connectionString = options.ToString();
+        DatabasePath = options.DataSource;
         workerLockPath = options.DataSource + ".worker.lock";
         captureDirectory = options.DataSource + ".captures";
     }

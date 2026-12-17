@@ -39,6 +39,8 @@ public partial class MainWindow
         };
         if (dialog.ShowDialog() != true || dialog.Selection is not { } selection)
             return;
+        if (!ConfirmDiskSpace(selection.Capture.Folder, "녹화"))
+            return;
 
         lastCameraRecording = selection;
         using var stop = new CancellationTokenSource();
@@ -58,6 +60,25 @@ public partial class MainWindow
             }
         };
         previewTimer.Start();
+        // Recording writes continuously; stop cleanly with the current file saved before the drive fills.
+        var diskTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        diskTimer.Tick += (_, _) =>
+        {
+            if (DiskSpace.Free(selection.Capture.Folder) is not long free || free >= DiskSpace.RunMinimum ||
+                stop.IsCancellationRequested)
+                return;
+            diskTimer.Stop();
+            AppLog.Warning($"Recording stopped for low disk space: {DiskSpace.Format(free)} free, camera={selection.Channel.Id}");
+            StopCameraRecording();
+            string message = $"디스크 여유 공간이 {DiskSpace.Format(free)}로 줄어 녹화를 저장하고 멈췄습니다. " +
+                "공간을 확보한 뒤 다시 녹화하세요.";
+            SetCameraState("공간 부족", message);
+            Status.Text = "녹화 중지";
+            Status.ToolTip = message;
+            if (!IsActive && new System.Windows.Interop.WindowInteropHelper(this).Handle is var handle && handle != IntPtr.Zero)
+                FlashWindow(handle, true);
+        };
+        diskTimer.Start();
         IconContent.SetIcon(CaptureButton, "StopIcon", "녹화 중지", "현재 녹화 파일을 저장한 뒤 녹화를 중지합니다.");
         SetCameraState("연결 중", selection.Device.Name);
         try
@@ -68,6 +89,7 @@ public partial class MainWindow
         finally
         {
             previewTimer.Stop();
+            diskTimer.Stop();
             Interlocked.Exchange(ref pendingCameraPreview, null);
             cameraPreview = null;
             UpdateLiveTile();
@@ -154,6 +176,7 @@ public partial class MainWindow
                 || error is Microsoft.ML.OnnxRuntime.OnnxRuntimeException)
             {
                 errors++;
+                AppLog.Error($"Recording clip registration failed camera={selection.Channel.Id} file={Path.GetFileName(clip.Path)}", error);
                 lastError = $"{Path.GetFileName(clip.Path)}\n{ErrorText.Describe(error)}";
             }
             SetCameraState(stop.IsCancellationRequested ? "저장 중" : errors > 0 ? "녹화 확인" : "녹화 중", Summary());
@@ -164,6 +187,7 @@ public partial class MainWindow
         catch (Exception error) when (IsProjectError(error) || error is TimeoutException)
         {
             errors++;
+            AppLog.Error($"Camera recording failed camera={selection.Channel.Id}", error);
             lastError = error switch
             {
                 MediaException { Error: MediaError.ToolUnavailable } => "FFmpeg를 설치하고 PATH에 등록하세요.",

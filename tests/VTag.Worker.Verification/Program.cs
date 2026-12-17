@@ -44,6 +44,7 @@ try
     await VerifyQueue(root);
     await VerifyFailureStates(root);
     await VerifyCaptureLimit(root);
+    await VerifyCaptureRetention(root);
     await StorageBoundaryChecks.RunAsync(root);
     await CpuIntegrationChecks.RunAsync(root, RunCrashChild);
     await DetailChecks.VerifyAsync(root, RunCrashChild);
@@ -338,6 +339,37 @@ static async Task VerifyCaptureLimit(string root)
     var capture = store.GetCaptures(job.JobId, "track-1").Single();
     Require(capture.Path is null && capture.Frame.Stream.MediaId == "capture-limit", "Capture budget preserves the source link");
     Console.WriteLine("PASS capture budget and original frame reference");
+}
+
+static async Task VerifyCaptureRetention(string root)
+{
+    string path = Path.Combine(root, "capture-retention.db");
+    var store = new ProjectStore(path);
+    var job = CreateJob("capture-retention", count: 3);
+    store.Enqueue(job);
+    await new AnalysisWorker(store, new FakeAnalyzer()).RunUntilIdleAsync();
+    var before = store.GetCaptureUsage();
+    Require(before.Files == 3 && before.Bytes > 0, "Each segment saved one capture file");
+    var directory = path + ".captures";
+    Require(Directory.GetFiles(directory).Length == 3, "Capture files exist before the purge");
+
+    // Segments end at +1, +2 and +3 minutes; a cutoff at +2 minutes covers the first two.
+    var cutoff = job.Options.RequestedRange.Start.AddMinutes(2);
+    Require(store.GetCaptureUsage(cutoff).Files == 2, "Expired captures are counted by recorded time");
+    var purged = store.PurgeCaptures(cutoff, "retention 2 minutes");
+    Require(purged.Files == 2 && Directory.GetFiles(directory).Length == 1, "Expired capture files are deleted");
+    Require(store.GetCaptureUsage().Files == 1, "The newest capture is kept");
+    Require(ReadEvents(store, job).Length == 3, "Detection results survive a capture purge");
+    var kept = store.GetCaptures(job.JobId, "track-1");
+    Require(kept.Count == 3 && kept.Count(item => item.Path is not null) == 1 &&
+        kept.All(item => item.Frame.Stream.MediaId == "capture-retention"), "Purged captures keep their source frame");
+
+    var all = store.PurgeCaptures(null, "dispose all");
+    Require(all.Files == 1 && Directory.GetFiles(directory).Length == 0, "Full disposal removes every capture file");
+    var history = store.GetCapturePurges();
+    Require(history.Count == 2 && history[0].Reason == "dispose all" && history[0].Cutoff is null &&
+        history[1].Files == 2 && history[1].Cutoff == cutoff, "Each purge is recorded with its cutoff and count");
+    Console.WriteLine("PASS capture retention, disposal record and kept results");
 }
 
 static JobRequest CreateJob(string camera, int count = 1)

@@ -178,8 +178,13 @@ internal sealed class StatusDetailDialog : Window
                 copy.Content = "복사 실패";
             }
         };
+        var logs = new Button { Content = "로그 폴더", MinWidth = 62, Margin = new Thickness(0, 0, 6, 0),
+            ToolTip = $"오류 기록이 남는 폴더를 엽니다. 기록은 {VTag.Media.AppLog.RetentionDays}일 동안 보관합니다." };
+        AutomationProperties.SetName(logs, "로그 폴더 열기");
+        logs.Click += (_, _) => OpenLogFolder();
         var close = new Button { Content = "닫기", MinWidth = 62, IsCancel = true, IsDefault = true, ToolTip = "창을 닫습니다. (Esc)" };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        actions.Children.Add(logs);
         actions.Children.Add(copy);
         actions.Children.Add(close);
         var panel = new StackPanel { Margin = new Thickness(18) };
@@ -187,5 +192,24 @@ internal sealed class StatusDetailDialog : Window
         panel.Children.Add(actions);
         Content = panel;
         Loaded += (_, _) => text.Focus();
+    }
+
+    internal static void OpenLogFolder()
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(VTag.Media.AppLog.Directory);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(VTag.Media.AppLog.Directory)
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException
+            or System.ComponentModel.Win32Exception)
+        {
+            VTag.Media.AppLog.Error("Could not open the log folder", error);
+            MessageBox.Show($"로그 폴더를 열지 못했습니다.\n{VTag.Media.AppLog.Directory}", "로그 폴더",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 }

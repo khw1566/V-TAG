@@ -17,6 +17,7 @@ public sealed partial class ProjectStore
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         ArgumentOutOfRangeException.ThrowIfNegative(captureByteLimit);
         databasePath = Path.GetFullPath(databasePath);
+        DatabasePath = databasePath;
         Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
         workerLockPath = databasePath + ".worker.lock";
         captureDirectory = databasePath + ".captures";
@@ -48,10 +49,14 @@ public sealed partial class ProjectStore
                 Execute(connection, transaction, "ALTER TABLE detail_work ADD COLUMN error TEXT");
             Execute(connection, transaction, SqliteSchema.DetailScheduling);
         }
+        if (version < 6)
+            Execute(connection, transaction, SqliteSchema.CapturePurges);
         if (version < SqliteSchema.Version)
             Execute(connection, transaction, $"PRAGMA user_version = {SqliteSchema.Version}");
         transaction.Commit();
     }
+
+    public string DatabasePath { get; }
 
     public void Enqueue(JobRequest request)
     {

@@ -33,7 +33,7 @@ internal sealed record SavedAnalysis(string Path, Guid JobId, string MediaId, in
 internal sealed record RecordingCatalog(RegisteredVideo[] Videos, SavedTag[] Tags, ClockEdit[] Corrections,
     SavedAnalysis[]? Analyses = null, int[]? UndoneCorrections = null, SavedReview[]? Reviews = null,
     SavedAnalysis[]? SubmittedJobs = null, MediaStream[]? RemovedVideos = null,
-    SavedAnalysis[]? ClearedJobHistory = null, CameraFeatures[]? Features = null);
+    SavedAnalysis[]? ClearedJobHistory = null, CameraFeatures[]? Features = null, int? CaptureRetentionDays = null);
 internal sealed record PlaybackLocation(VideoSource Source, TimelineSegment Segment)
 {
     internal long Boundary(DateTimeOffset time) =>
@@ -167,6 +167,24 @@ internal sealed class RecordingProject : IPlaybackService, IResultsService, IJob
         catalog = updated;
         clearedJobHistory = next;
     }
+
+    /// <summary>Days to keep capture images, counted from the recorded time; null keeps them.</summary>
+    internal int? CaptureRetentionDays => catalog.CaptureRetentionDays;
+
+    internal void SetCaptureRetention(int? days)
+    {
+        if (days is <= 0)
+            throw new ArgumentOutOfRangeException(nameof(days));
+        if (days == catalog.CaptureRetentionDays)
+            return;
+        var updated = catalog with { CaptureRetentionDays = days };
+        Save(updated);
+        catalog = updated;
+    }
+
+    /// <summary>Every analysis database this project has written to or linked, that still exists.</summary>
+    internal string[] AnalysisDatabases => JobBindings().Select(item => Path.GetFullPath(item.Path))
+        .Append(DefaultAnalysisDatabase).Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists).ToArray();
 
     internal string DefaultAnalysisDatabase => Path.ChangeExtension(Path.GetFullPath(catalogPath), ".analysis.db");
 

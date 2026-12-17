@@ -15,6 +15,15 @@ if (!(args is ["adapters"] || (args.Length == 4 && args[0] == "priority") ||
     return 2;
 }
 
+AppLog.Initialize("worker");
+AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
+    AppLog.Error($"Unhandled worker exception: {string.Join(' ', args)}", (Exception)eventArgs.ExceptionObject);
+TaskScheduler.UnobservedTaskException += (_, eventArgs) =>
+{
+    AppLog.Error("Unobserved worker task exception", eventArgs.Exception);
+    eventArgs.SetObserved();
+};
+
 using var cancellation = new CancellationTokenSource();
 Console.CancelKeyPress += (_, eventArgs) =>
 {
@@ -137,6 +146,7 @@ catch (Exception error) when (error is ArgumentException or IOException or Unaut
     InvalidDataException or JsonException or OnnxRuntimeException or Microsoft.Data.Sqlite.SqliteException or
     TimeZoneNotFoundException or System.Runtime.InteropServices.ExternalException)
 {
+    AppLog.Error($"Worker command failed: {string.Join(' ', args)}", error);
     Console.Error.WriteLine(error.Message);
     return 1;
 }
